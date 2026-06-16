@@ -1,0 +1,10 @@
+# Next.js dev container. package.json is copied so node_modules is baked into a
+# named volume (the host needs no node_modules); source is bind-mounted for HMR.
+FROM node:20-alpine AS dev
+
+WORKDIR /app
+COPY frontend/package.json frontend/package-lock.json* ./
+RUN npm install
+
+# Overridden by compose to bind 0.0.0.0 on the in-container port.
+CMD ["npm", "run", "dev"]

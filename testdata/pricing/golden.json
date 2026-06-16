@@ -1,0 +1,26 @@
+{
+  "context": { "region": "DE-BY", "season": "summer", "at": "2026-06-14" },
+  "rules": [
+    { "id": "p1", "kind": "material", "productId": "porcelain-tile", "basis": "area", "rateCents": 7500, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
+    { "id": "l1", "kind": "labor", "task": "installation", "productId": "porcelain-tile", "basis": "area", "rateCents": 4000, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
+    { "id": "l2", "kind": "labor", "task": "excavation", "productId": "porcelain-tile", "basis": "area", "rateCents": 1500, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
+    { "id": "f-global", "kind": "material", "productId": "fence-panel", "basis": "perimeter", "rateCents": 6000, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
+    { "id": "f-bayern", "kind": "material", "productId": "fence-panel", "basis": "perimeter", "rateCents": 6500, "region": "DE-BY", "validFrom": "2026-01-01", "priority": 0, "version": 2 },
+    { "id": "light", "kind": "material", "productId": "led-bollard", "basis": "unit", "rateCents": 12000, "validFrom": "2026-01-01", "priority": 0, "version": 1 }
+  ],
+  "objects": [
+    { "id": "terrace-1", "productId": "porcelain-tile", "measure": { "areaMilliM2": 40000, "perimeterMilliM": 0, "lengthMilliM": 0, "volumeMilliM3": 0, "count": 0 } },
+    { "id": "fence-1", "productId": "fence-panel", "measure": { "areaMilliM2": 0, "perimeterMilliM": 0, "lengthMilliM": 22400, "volumeMilliM3": 0, "count": 0 } },
+    { "id": "light-1", "productId": "led-bollard", "measure": { "areaMilliM2": 0, "perimeterMilliM": 0, "lengthMilliM": 0, "volumeMilliM3": 0, "count": 1 } }
+  ],
+  "expected": {
+    "totalCents": 677600,
+    "lines": [
+      { "ruleId": "p1", "amountCents": 300000 },
+      { "ruleId": "l1", "amountCents": 160000 },
+      { "ruleId": "l2", "amountCents": 60000 },
+      { "ruleId": "f-bayern", "amountCents": 145600 },
+      { "ruleId": "light", "amountCents": 12000 }
+    ]
+  }
+}

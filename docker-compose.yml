@@ -1,0 +1,108 @@
+# Gartenius — fully containerized dev stack on a private bridge network.
+# Only the web app publishes a host port; the browser calls the API same-origin
+# and the web container proxies /v1 to api:8090 over the network. DB + API never
+# touch host ports → no collisions.  Run with: make up
+
+networks:
+  gartenius-net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  gomod:
+  gocache:
+  web_node_modules:
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: gartenius-db
+    networks: [gartenius-net]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gartenius}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Apply ONLY the schema on first init (not the .down file).
+      - ./migrations/0001_init.up.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-gartenius}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-shot: populate catalog + demo gardens (idempotent), then exit.
+  seed:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      target: dev
+    container_name: gartenius-seed
+    networks: [gartenius-net]
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-gartenius}?sslmode=disable
+    volumes:
+      - .:/app
+      - gomod:/go/pkg/mod
+      - gocache:/root/.cache/go-build
+    command: ["go", "run", "./cmd/seed"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      target: dev
+    container_name: gartenius-api
+    networks: [gartenius-net]
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-gartenius}?sslmode=disable
+      ADDR: ":8090"
+      JWT_SECRET: ${JWT_SECRET:-dev-insecure-secret-change-me}
+    volumes:
+      - .:/app
+      - gomod:/go/pkg/mod
+      - gocache:/root/.cache/go-build
+    depends_on:
+      db:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8090/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 30s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      target: dev
+    container_name: gartenius-web
+    networks: [gartenius-net]
+    working_dir: /app
+    environment:
+      # Empty base → client calls relative /v1 (same-origin); the rewrite below
+      # proxies it to the API over the network.
+      NEXT_PUBLIC_API_BASE: ""
+      NEXT_PUBLIC_DEV_JWT_SECRET: ${JWT_SECRET:-dev-insecure-secret-change-me}
+      API_INTERNAL_URL: http://api:8090
+    volumes:
+      - ./frontend:/app
+      - web_node_modules:/app/node_modules
+    command: ["npm", "run", "dev", "--", "-H", "0.0.0.0", "-p", "3000"]
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped

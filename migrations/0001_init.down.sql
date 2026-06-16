@@ -1,0 +1,22 @@
+-- Reverse of 0001_init.up.sql. Drop in FK-safe order.
+DROP TABLE IF EXISTS quote_line_items;
+DROP TABLE IF EXISTS quotes;
+DROP TABLE IF EXISTS labor_rules;
+DROP TABLE IF EXISTS contractor_service_areas;
+DROP TABLE IF EXISTS contractors;
+DROP TABLE IF EXISTS price_rules;
+DROP TABLE IF EXISTS catalog_versions;
+DROP TABLE IF EXISTS material_prices;
+ALTER TABLE IF EXISTS garden_objects DROP CONSTRAINT IF EXISTS garden_objects_product_fk;
+DROP TABLE IF EXISTS products;
+DROP TABLE IF EXISTS materials;
+DROP TABLE IF EXISTS suppliers;
+DROP TABLE IF EXISTS revisions;
+DROP TABLE IF EXISTS project_snapshots;
+DROP TABLE IF EXISTS project_commands;
+DROP TABLE IF EXISTS garden_objects;
+DROP TABLE IF EXISTS project_documents;
+DROP TABLE IF EXISTS layers;
+DROP TABLE IF EXISTS sites;
+DROP TABLE IF EXISTS projects;
+DROP TABLE IF EXISTS users;

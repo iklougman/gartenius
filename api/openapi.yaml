@@ -1,0 +1,426 @@
+openapi: 3.1.0
+info:
+  title: lawn-rider API
+  version: 0.1.0
+  description: >
+    Contract-first API for the garden planner. This spec is the single source
+    of truth: the Go server stubs (oapi-codegen) and the TypeScript client
+    (openapi-typescript / orval) are generated from it, so frontend and backend
+    types never drift.
+    Money is always integer cents; quantities are integer milli-units.
+servers:
+  - url: https://api.lawn-rider.example/v1
+    description: Production
+  - url: http://localhost:8080/v1
+    description: Local
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: projects
+  - name: autosave
+  - name: pricing
+  - name: quotes
+  - name: catalog
+
+paths:
+  # ───────────────────────── Projects ─────────────────────────
+  /projects:
+    post:
+      tags: [projects]
+      operationId: createProject
+      summary: Create a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateProjectRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /projects/{projectId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [projects]
+      operationId: openProject
+      summary: Open a project (latest document + version)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectState' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ─────────────────────── Autosave / history ───────────────────────
+  /projects/{projectId}/commands:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [autosave]
+      operationId: appendCommands
+      summary: Append a command batch (autosave) with optimistic concurrency
+      description: >
+        The client sends the commands it applied since `expectedVersion` and the
+        reduced document AFTER applying them. The server appends atomically; if
+        the project's version no longer equals `expectedVersion` it responds 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AppendCommandsRequest' }
+      responses:
+        '200':
+          description: Applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectState' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
+
+  /projects/{projectId}/sync:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - in: query
+        name: sinceSeq
+        required: true
+        schema: { type: integer, format: int64 }
+        description: Highest seq the client already has; returns commands after it.
+    get:
+      tags: [autosave]
+      operationId: syncCommands
+      summary: Fetch commands missed since a seq (reconnect fast-forward)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/LoggedCommand' }
+
+  /projects/{projectId}/revisions:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [autosave]
+      operationId: createRevision
+      summary: Create a named checkpoint (snapshots current state)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label]
+              properties:
+                label: { type: string }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Revision' }
+
+  /projects/{projectId}/rollback-base:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - in: query
+        name: toSeq
+        required: true
+        schema: { type: integer, format: int64 }
+    get:
+      tags: [autosave]
+      operationId: rollbackBase
+      summary: Resolve base snapshot + tail for client-side rollback to a seq
+      description: >
+        Non-destructive. Returns the nearest snapshot at-or-before `toSeq` plus
+        the command tail to replay. The client replays locally, then posts the
+        result via appendCommands as new history.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RollbackBase' }
+
+  # ───────────────────────── Pricing ─────────────────────────
+  /projects/{projectId}/estimate:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [pricing]
+      operationId: estimateProject
+      summary: Authoritative recompute of the live estimate
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                season: { type: string }
+                contractorId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estimate' }
+
+  # ───────────────────────── Quotes ─────────────────────────
+  /projects/{projectId}/quotes:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [quotes]
+      operationId: createQuote
+      summary: Freeze the project at its current seq into an immutable quote
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quote' }
+
+  /quotes/{quoteId}:
+    parameters:
+      - in: path
+        name: quoteId
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [quotes]
+      operationId: getQuote
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quote' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /quotes/{quoteId}/submit:
+    parameters:
+      - in: path
+        name: quoteId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [quotes]
+      operationId: submitQuote
+      summary: Submit a quote for execution (marketplace assignment)
+      responses:
+        '202': { description: Accepted for assignment }
+
+  # ───────────────────────── Catalog ─────────────────────────
+  /catalog/materials:
+    get:
+      tags: [catalog]
+      operationId: listMaterials
+      parameters:
+        - in: query
+          name: category
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Material' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    ProjectId:
+      in: path
+      name: projectId
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    VersionConflict:
+      description: Optimistic concurrency conflict; reload/sync and retry
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+
+    CreateProjectRequest:
+      type: object
+      required: [name, regionCode]
+      properties:
+        name: { type: string }
+        regionCode: { type: string, example: DE-BY }
+
+    ProjectState:
+      type: object
+      required: [projectId, version, doc]
+      properties:
+        projectId: { type: string, format: uuid }
+        version:
+          type: integer
+          format: int64
+          description: Monotonic; equals the latest command seq.
+        doc:
+          type: object
+          additionalProperties: true
+          description: The full scene graph (opaque to the API; reduced client-side).
+
+    Command:
+      type: object
+      required: [id, type, label]
+      properties:
+        id: { type: string, description: Client-generated; idempotency key }
+        type:
+          type: string
+          enum:
+            [create_object, delete_object, update_geometry, set_rotation,
+             set_product, set_locked, reparent_layer, group, ungroup,
+             set_selection, compound]
+        label: { type: string }
+        payload:
+          type: object
+          additionalProperties: true
+
+    LoggedCommand:
+      type: object
+      required: [seq, command, actorId, createdAt]
+      properties:
+        seq: { type: integer, format: int64 }
+        command: { $ref: '#/components/schemas/Command' }
+        actorId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    AppendCommandsRequest:
+      type: object
+      required: [expectedVersion, commands, doc]
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          description: Version the client based these commands on (OCC).
+        commands:
+          type: array
+          items: { $ref: '#/components/schemas/Command' }
+        doc:
+          type: object
+          additionalProperties: true
+          description: Reduced scene graph AFTER applying commands.
+
+    RollbackBase:
+      type: object
+      required: [baseDoc, baseSeq, tail, targetSeq]
+      properties:
+        baseDoc:
+          type: object
+          additionalProperties: true
+        baseSeq: { type: integer, format: int64 }
+        targetSeq: { type: integer, format: int64 }
+        tail:
+          type: array
+          items: { $ref: '#/components/schemas/LoggedCommand' }
+
+    Revision:
+      type: object
+      required: [id, projectId, atSeq, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        label: { type: string }
+        atSeq: { type: integer, format: int64 }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    Basis:
+      type: string
+      enum: [unit, area, perimeter, volume]
+
+    LineItem:
+      type: object
+      required: [objectId, description, kind, basis, quantityMilli, unit, rateCents, amountCents]
+      properties:
+        objectId: { type: string }
+        description: { type: string }
+        kind: { type: string, enum: [material, labor] }
+        task: { type: string }
+        basis: { $ref: '#/components/schemas/Basis' }
+        quantityMilli:
+          type: integer
+          format: int64
+          description: Quantity in milli-units (37.5 m² -> 37500).
+        unit: { type: string, enum: [m2, m, m3, each] }
+        rateCents: { type: integer, format: int64 }
+        amountCents: { type: integer, format: int64 }
+        ruleId: { type: string, format: uuid }
+        ruleVersion: { type: integer }
+
+    Estimate:
+      type: object
+      required: [lines, totalCents, currency]
+      properties:
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/LineItem' }
+        totalCents: { type: integer, format: int64 }
+        currency: { type: string, example: EUR }
+
+    Quote:
+      type: object
+      required: [id, projectId, atSeq, catalogVersion, status, totalCents, currency]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        atSeq: { type: integer, format: int64 }
+        catalogVersion: { type: integer, format: int64 }
+        regionCode: { type: string }
+        season: { type: string }
+        contractorId: { type: string, format: uuid }
+        status: { type: string, enum: [draft, sent, accepted, expired] }
+        totalCents: { type: integer, format: int64 }
+        currency: { type: string, example: EUR }
+        pdfUrl: { type: string, format: uri }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/LineItem' }
+
+    Material:
+      type: object
+      required: [id, name, category, unit]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        category: { type: string }
+        unit: { type: string, enum: [m2, m, m3, each] }
+        supplierId: { type: string, format: uuid }
+        active: { type: boolean }

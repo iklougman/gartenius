@@ -1,0 +1,11 @@
+# Go dev container with live reload (air). Source is bind-mounted by compose;
+# build/module caches are named volumes, so rebuilds are incremental. The
+# backend is pure Go (no cgo) and builds with the `pgx` tag for Postgres.
+FROM golang:1.26-alpine AS dev
+
+RUN apk add --no-cache git wget && \
+    go install github.com/air-verse/air@latest
+
+WORKDIR /app
+ENV CGO_ENABLED=0
+CMD ["air", "-c", ".air.toml"]

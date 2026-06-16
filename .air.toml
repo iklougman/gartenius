@@ -1,0 +1,13 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go build -tags pgx -o ./tmp/api ./cmd/api"
+  bin = "./tmp/api"
+  include_ext = ["go"]
+  exclude_dir = ["tmp", "frontend", "node_modules", ".git", "bin"]
+  delay = 500
+  stop_on_error = true
+
+[misc]
+  clean_on_exit = true
