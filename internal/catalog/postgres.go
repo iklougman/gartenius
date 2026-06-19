@@ -19,11 +19,36 @@ var _ Reader = (*PgReader)(nil)
 // Region "" returns only global rules; a region returns global + regional, so
 // the client engine can resolve specificity exactly as the server does.
 func (r *PgReader) Bundle(ctx context.Context, region string) (Bundle, error) {
-	b := Bundle{Region: region, Products: []Product{}, Rules: []pricing.Rule{}}
+	b := Bundle{Region: region, Products: []Product{}, Rules: []pricing.Rule{}, Types: []CatalogType{}}
 
 	if err := r.pool.QueryRow(ctx,
 		`SELECT COALESCE(MAX(version), 0) FROM catalog_versions`,
 	).Scan(&b.CatalogVersion); err != nil {
+		return Bundle{}, err
+	}
+
+	// Dynamic type metadata (palette + render).
+	trows, err := r.pool.Query(ctx,
+		`SELECT type, category, label, emoji, tool, geometry_kind, basis, placement,
+		        height_mm, width_mm, footprint_w_mm, footprint_d_mm, max_vertices,
+		        form, material_key, color, image
+		   FROM catalog_types WHERE active = TRUE ORDER BY category, sort_order, label`)
+	if err != nil {
+		return Bundle{}, err
+	}
+	defer trows.Close()
+	for trows.Next() {
+		var t CatalogType
+		var heightMm int
+		if err := trows.Scan(&t.Type, &t.Category, &t.Label, &t.Emoji, &t.Tool, &t.GeometryKind,
+			&t.Basis, &t.Placement, &heightMm, &t.WidthMm, &t.FootprintWMm, &t.FootprintDMm,
+			&t.MaxVertices, ptrStr(&t.Form), ptrStr(&t.MaterialKey), ptrStr(&t.Color), ptrStr(&t.Image)); err != nil {
+			return Bundle{}, err
+		}
+		t.Height = float64(heightMm) / 1000
+		b.Types = append(b.Types, t)
+	}
+	if err := trows.Err(); err != nil {
 		return Bundle{}, err
 	}
 

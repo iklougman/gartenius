@@ -12,6 +12,8 @@ import type {
   SetSelectionCommand,
   SetAttributesCommand,
   SetDefaultAttributesCommand,
+  GroupCommand,
+  UngroupCommand,
 } from './commands';
 import {
   GardenObject,
@@ -110,6 +112,22 @@ export const setSelection = (selection: string[]): SetSelectionCommand => ({
   selection,
 });
 
+export const group = (memberIds: string[], name?: string): GroupCommand => ({
+  id: uuid(),
+  type: 'group',
+  label: name ? `Group ${name}` : 'Group',
+  groupId: uuid(),
+  memberIds: [...memberIds],
+  name,
+});
+
+export const ungroup = (groupId: string): UngroupCommand => ({
+  id: uuid(),
+  type: 'ungroup',
+  label: 'Ungroup',
+  groupId,
+});
+
 export const setAttributes = (
   objectId: string,
   attributes: ObjectAttributes,
@@ -164,6 +182,106 @@ function mapPoints(geom: Geometry, f: (p: Point) => Point): Geometry {
     case 'point':
       return { ...geom, at: f(geom.at) };
   }
+}
+
+/**
+ * Replace the vertex at `index` with `p` — returns a new geometry (immutable).
+ * Index is into the geometry's editable vertex list (ring / vertices / [at]).
+ * Out-of-range indices are ignored.
+ */
+export function setVertex(geom: Geometry, index: number, p: Point): Geometry {
+  const at = (pts: Point[]): Point[] =>
+    index >= 0 && index < pts.length ? pts.map((q, i) => (i === index ? p : q)) : pts;
+  switch (geom.kind) {
+    case 'polygon':
+      return { ...geom, ring: at(geom.ring) };
+    case 'path':
+    case 'fence':
+      return { ...geom, vertices: at(geom.vertices) };
+    case 'point':
+      return index === 0 ? { ...geom, at: p } : geom;
+  }
+}
+
+/** Set several vertex indices to the same point — returns a new geometry. */
+export function setVertices(geom: Geometry, indices: number[], p: Point): Geometry {
+  return indices.reduce((g, i) => setVertex(g, i, p), geom);
+}
+
+/** Exact (integer-mm) coincidence — snapped points that landed on the same
+ * vertex compare equal, which is what the weld/auto-finish logic relies on. */
+export const samePoint = (a: Point, b: Point): boolean => a.x === b.x && a.y === b.y;
+
+/** Minimum editable vertices a geometry needs to stay valid. */
+function minVertices(kind: Geometry['kind']): number {
+  return kind === 'polygon' ? 3 : kind === 'point' ? 1 : 2;
+}
+
+/**
+ * Insert `p` into a polyline/polygon after segment `segIndex` (i.e. between
+ * vertices segIndex and segIndex+1). Returns a new geometry; no-op for points.
+ */
+export function insertVertex(geom: Geometry, segIndex: number, p: Point): Geometry {
+  const splice = (pts: Point[]): Point[] => {
+    const out = pts.slice();
+    out.splice(segIndex + 1, 0, p);
+    return out;
+  };
+  switch (geom.kind) {
+    case 'polygon':
+      return { ...geom, ring: splice(geom.ring) };
+    case 'path':
+    case 'fence':
+      return { ...geom, vertices: splice(geom.vertices) };
+    case 'point':
+      return geom;
+  }
+}
+
+/**
+ * Remove the vertex at `index`. Returns the new geometry, or `null` when the
+ * removal would drop below the minimum (polygon 3, polyline 2) — callers should
+ * treat null as "delete the whole object instead".
+ */
+export function deleteVertex(geom: Geometry, index: number): Geometry | null {
+  if (geom.kind === 'point') return null;
+  const pts = geom.kind === 'polygon' ? geom.ring : geom.vertices;
+  if (index < 0 || index >= pts.length) return geom;
+  if (pts.length - 1 < minVertices(geom.kind)) return null;
+  const next = pts.filter((_, i) => i !== index);
+  return geom.kind === 'polygon' ? { ...geom, ring: next } : { ...geom, vertices: next };
+}
+
+export interface SegmentHit {
+  /** Start vertex index of the segment. */
+  index: number;
+  /** Closest point on that segment (mm). */
+  point: Point;
+  /** Distance from the query point (mm). */
+  dist: number;
+}
+
+/** Nearest editable segment of a geometry to `p` (polygon edges are closed). */
+export function closestSegment(geom: Geometry, p: Point): SegmentHit | null {
+  if (geom.kind === 'point') return null;
+  const pts = geom.kind === 'polygon' ? geom.ring : geom.vertices;
+  const n = pts.length;
+  if (n < 2) return null;
+  const last = geom.kind === 'polygon' ? n : n - 1; // polygon includes closing edge
+  let best: SegmentHit | null = null;
+  for (let i = 0; i < last; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy || 1;
+    let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const c = { x: mm(a.x + t * dx), y: mm(a.y + t * dy) };
+    const d = Math.hypot(c.x - p.x, c.y - p.y);
+    if (!best || d < best.dist) best = { index: i, point: c, dist: d };
+  }
+  return best;
 }
 
 /** All vertices of a geometry (for centroid/bounds). */

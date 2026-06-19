@@ -20,7 +20,7 @@ export function MeasurementHUD() {
   const groundByType = new Map<string, number>();
   for (const o of objs) {
     if (o.category !== 'ground') continue;
-    groundByType.set(o.type, (groundByType.get(o.type) ?? 0) + toM2(o.measure.areaMm2));
+    groundByType.set(o.type, (groundByType.get(o.type) ?? 0) + toM2(o.measure.netAreaMm2));
   }
   const coverage = [...groundByType.entries()].sort((a, b) => b[1] - a[1]);
 
@@ -67,15 +67,20 @@ export function MeasurementHUD() {
 function Detail({ obj }: { obj: GardenObject }) {
   const meta = metaFor(obj.type);
   const g = obj.geometry;
+  const m = obj.measure;
+  const hasArea = g.kind === 'polygon' || g.kind === 'path';
+  // Net (billable) area differs from the footprint when something overlaps from
+  // above; surface both so the discount is visible.
+  const covered = hasArea && m.netAreaMm2 < m.areaMm2;
   return (
     <div style={{ margin: '8px 0', fontSize: 13, display: 'grid', gap: 4 }}>
       <div style={{ fontWeight: 600 }}>
         {meta.emoji} {meta.label} <span className="muted" style={{ fontWeight: 400, fontSize: 11 }}>· {obj.category}</span>
       </div>
-      {g.kind === 'polygon' && <Row label="Area" value={fmtArea(obj.measure.areaMm2)} />}
-      {g.kind === 'polygon' && <Row label="Perimeter" value={fmtLength(obj.measure.perimeterMm)} />}
-      {(g.kind === 'fence' || g.kind === 'path') && <Row label="Length" value={fmtLength(obj.measure.lengthMm)} />}
-      {g.kind === 'path' && <Row label="Area" value={fmtArea(obj.measure.areaMm2)} />}
+      {hasArea && <Row label={covered ? 'Billable area' : 'Area'} value={fmtArea(m.netAreaMm2)} />}
+      {covered && <Row label="Footprint" value={fmtArea(m.areaMm2)} />}
+      {g.kind === 'polygon' && <Row label="Perimeter" value={fmtLength(m.perimeterMm)} />}
+      {(g.kind === 'fence' || g.kind === 'path') && <Row label="Length" value={fmtLength(m.lengthMm)} />}
       {g.kind === 'point' && <Row label="Type" value="marker" />}
     </div>
   );

@@ -28,8 +28,17 @@ export interface Point {
 // Object types
 // ----------------------------------------------------------------------------
 
-// The five object categories. Every object belongs to exactly one.
-export type Category = 'ground' | 'structure' | 'functional' | 'plant' | 'marker';
+// The object categories. Every object belongs to exactly one. 'decoration'
+// items are presentational props (no pricing). 'utility' is retained as a
+// legacy alias so older persisted docs keep rendering.
+export type Category =
+  | 'ground'
+  | 'structure'
+  | 'functional'
+  | 'plant'
+  | 'decoration'
+  | 'marker'
+  | 'utility';
 
 export type GardenObjectType =
   // ground (polygon zones, priced by area)
@@ -37,14 +46,16 @@ export type GardenObjectType =
   // structure (footprint blocks, priced fixed per block)
   | 'shed' | 'garden_house' | 'carport_single' | 'carport_double'
   | 'outdoor_living' | 'grill_station' | 'outdoor_kitchen' | 'dining_area'
-  | 'pergola' | 'storage_utility' | 'toolbox_area' | 'compost_area'
+  | 'pergola' | 'storage_utility' | 'toolbox_area' | 'compost_area' | 'pool'
   // functional (lines/zones, priced by length or perimeter)
   | 'path_tile' | 'driveway_tile' | 'fence_panel' | 'gate_panel'
   | 'hedge_block' | 'raised_garden_bed'
   // plant (soft-fill zones, priced by area)
   | 'grass_low' | 'grass_high' | 'flower_bed' | 'shrub_area' | 'wild_meadow'
   // marker (points)
-  | 'light_point' | 'grill_position' | 'car_position';
+  | 'light_point' | 'grill_position' | 'car_position'
+  // utility (presentational props, points, never priced)
+  | 'air_pool' | 'kids_slide' | 'flower';
 
 export type GeometryKind = 'polygon' | 'path' | 'fence' | 'point';
 
@@ -133,7 +144,15 @@ export interface GardenObject {
 }
 
 export interface Measurement {
+  /** Raw area of this object's own geometry (shoelace). Reports true size. */
   areaMm2: Mm2;
+  /**
+   * Billable area after subtracting the footprints of everything stacked above
+   * (overlap netting), so any region is counted exactly once. Equal to areaMm2
+   * when nothing overlaps. Pricing and the live estimate read THIS field.
+   * Computed scene-wide (depends on other objects), not from geometry alone.
+   */
+  netAreaMm2: Mm2;
   perimeterMm: Mm;
   lengthMm: Mm;
   /** count is 1 for point objects, else 0 (used by `unit` pricing basis). */
@@ -192,6 +211,7 @@ export interface SceneState {
 
 export const emptyMeasurement = (): Measurement => ({
   areaMm2: 0 as Mm2,
+  netAreaMm2: 0 as Mm2,
   perimeterMm: 0 as Mm,
   lengthMm: 0 as Mm,
   count: 0,

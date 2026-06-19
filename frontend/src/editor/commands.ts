@@ -10,8 +10,9 @@
 // ============================================================================
 
 import { produce, Draft } from 'immer';
-import { GardenObject, Geometry, MilliDeg, ObjectAttributes, SceneState } from './scene';
+import { GardenObject, Geometry, Group, MilliDeg, ObjectAttributes, SceneState } from './scene';
 import { measureGeometry } from '../geometry/measure';
+import { recomputeNetAreas } from '../geometry/overlap';
 
 // ----------------------------------------------------------------------------
 // Serializable command envelope (this is what hits the wire / command log).
@@ -94,6 +95,18 @@ export interface SetSelectionCommand extends BaseCommand {
   selection: string[];
   _before?: string[];
 }
+export interface GroupCommand extends BaseCommand {
+  type: 'group';
+  groupId: string;
+  memberIds: string[];
+  name?: string;
+}
+export interface UngroupCommand extends BaseCommand {
+  type: 'ungroup';
+  groupId: string;
+  /** Captured on apply so invert restores the group and members' groupId. */
+  _before?: Group;
+}
 export interface CompoundCommand extends BaseCommand {
   type: 'compound';
   children: Command[]; // applied in order, inverted in reverse
@@ -109,6 +122,8 @@ export type Command =
   | SetAttributesCommand
   | SetDefaultAttributesCommand
   | SetSelectionCommand
+  | GroupCommand
+  | UngroupCommand
   | CompoundCommand;
 
 // ----------------------------------------------------------------------------
@@ -191,6 +206,32 @@ function applyOne(draft: Draft<SceneState>, cmd: Command): void {
       draft.selection = [...cmd.selection];
       break;
 
+    case 'group':
+      draft.groups[cmd.groupId] = {
+        id: cmd.groupId,
+        name: cmd.name,
+        members: [...cmd.memberIds],
+        locked: false,
+      };
+      for (const m of cmd.memberIds) {
+        const o = draft.objects[m];
+        if (o) o.groupId = cmd.groupId;
+      }
+      break;
+
+    case 'ungroup': {
+      const g = draft.groups[cmd.groupId];
+      if (g) {
+        cmd._before = clone(g);
+        for (const m of g.members) {
+          const o = draft.objects[m];
+          if (o) delete o.groupId;
+        }
+        delete draft.groups[cmd.groupId];
+      }
+      break;
+    }
+
     case 'compound':
       for (const child of cmd.children) applyOne(draft, child);
       break;
@@ -244,6 +285,24 @@ function invertOne(draft: Draft<SceneState>, cmd: Command): void {
       if (cmd._before) draft.selection = [...cmd._before];
       break;
 
+    case 'group':
+      for (const m of cmd.memberIds) {
+        const o = draft.objects[m];
+        if (o) delete o.groupId;
+      }
+      delete draft.groups[cmd.groupId];
+      break;
+
+    case 'ungroup':
+      if (cmd._before) {
+        draft.groups[cmd.groupId] = clone(cmd._before);
+        for (const m of cmd._before.members) {
+          const o = draft.objects[m];
+          if (o) o.groupId = cmd.groupId;
+        }
+      }
+      break;
+
     case 'compound':
       // invert children in REVERSE order
       for (let i = cmd.children.length - 1; i >= 0; i--)
@@ -253,10 +312,16 @@ function invertOne(draft: Draft<SceneState>, cmd: Command): void {
 }
 
 export const applyCommand = (state: SceneState, cmd: Command): SceneState =>
-  produce(state, (d) => applyOne(d, cmd));
+  produce(state, (d) => {
+    applyOne(d, cmd);
+    recomputeNetAreas(d); // overlap netting depends on the whole scene
+  });
 
 export const invertCommand = (state: SceneState, cmd: Command): SceneState =>
-  produce(state, (d) => invertOne(d, cmd));
+  produce(state, (d) => {
+    invertOne(d, cmd);
+    recomputeNetAreas(d);
+  });
 
 // ----------------------------------------------------------------------------
 // History controller — two stacks + coalescing + autosave hook.

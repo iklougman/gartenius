@@ -1,0 +1,110 @@
+# Gartenius — production stack for a single VM (e.g. the GCP free-tier e2-micro).
+# Mirrors the dev compose topology (db → seed → api → web) but uses the compiled
+# `prod` image targets, and fronts everything with Caddy for automatic HTTPS.
+# Only Caddy publishes host ports (80/443); db/api/web stay on the private net.
+#
+# Invoke from this directory so the adjacent .env is loaded:
+#   cd deploy && docker compose -f docker-compose.prod.yml up -d --build
+# Build context (`..`) is the repo root; paths are relative to THIS file.
+
+networks:
+  gartenius-net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: gartenius-db
+    networks: [gartenius-net]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gartenius}
+      POSTGRES_USER: ${POSTGRES_USER:-gartenius}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Apply ONLY the schema on first init (same as dev).
+      - ../migrations/0001_init.up.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gartenius} -d ${POSTGRES_DB:-gartenius}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # One-shot: populate catalog + demo gardens (idempotent), then exit.
+  seed:
+    build:
+      context: ..
+      dockerfile: Dockerfile.api
+      target: prod
+    container_name: gartenius-seed
+    networks: [gartenius-net]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-gartenius}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-gartenius}?sslmode=disable
+    command: ["seed"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile.api
+      target: prod
+    container_name: gartenius-api
+    networks: [gartenius-net]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-gartenius}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-gartenius}?sslmode=disable
+      ADDR: ":8090"
+      JWT_SECRET: ${JWT_SECRET:?set in deploy/.env}
+    depends_on:
+      db:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8090/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 20s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile.web
+      target: prod
+    container_name: gartenius-web
+    networks: [gartenius-net]
+    environment:
+      NEXT_PUBLIC_API_BASE: ""
+      API_INTERNAL_URL: http://api:8090
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: gartenius-caddy
+    networks: [gartenius-net]
+    environment:
+      DOMAIN: ${DOMAIN:?set in deploy/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    restart: unless-stopped

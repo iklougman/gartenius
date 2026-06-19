@@ -107,11 +107,13 @@ var typeCategory = map[string]string{
 	"carport_double": "structure", "outdoor_living": "structure", "grill_station": "structure",
 	"outdoor_kitchen": "structure", "dining_area": "structure", "pergola": "structure",
 	"storage_utility": "structure", "toolbox_area": "structure", "compost_area": "structure",
+	"pool":            "structure",
 	"path_tile": "functional", "driveway_tile": "functional", "fence_panel": "functional",
 	"gate_panel": "functional", "hedge_block": "functional", "raised_garden_bed": "functional",
 	"grass_low": "plant", "grass_high": "plant", "flower_bed": "plant", "shrub_area": "plant",
 	"wild_meadow": "plant",
 	"light_point": "marker", "grill_position": "marker", "car_position": "marker",
+	"air_pool": "decoration", "kids_slide": "decoration", "flower": "plant",
 }
 
 type Object struct {
@@ -168,12 +170,20 @@ type Project struct {
 	Version                   int64    // == len(Objects); one create cmd each
 }
 
+// CatalogTypeRow is one catalog_types row (dynamic palette/render metadata).
+type CatalogTypeRow struct {
+	Type, Category, Label, Emoji, Tool, Geom, Basis, Placement string
+	Form, MaterialKey, Color, Image                            string
+	HeightMm, WidthMm, FootW, FootD, MaxV, Sort                int
+}
+
 // Bundle is the whole seed dataset.
 type Bundle struct {
 	Users          []User
 	Suppliers      []Supplier
 	Materials      []Material
 	Products       []Product
+	Types          []CatalogTypeRow
 	CatalogVersion int64
 	Prices         []MaterialPrice
 	Rules          []Rule // material + labor

@@ -76,6 +76,9 @@ export function measureGeometry(geom: Geometry, depthMm = 0): Measurement {
       break;
     }
   }
+  // Default net (billable) area to the raw area; the scene-wide overlap pass
+  // (geometry/overlap.ts) lowers it for objects covered from above.
+  m.netAreaMm2 = m.areaMm2;
   return m;
 }
 

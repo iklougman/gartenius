@@ -22,3 +22,14 @@ frontend/next-env.d.ts
 # Local tooling / scratch
 .claude/
 .playwright-mcp/
+
+# Stray root deps + scratch/reference screenshots (app assets live in frontend/public)
+/node_modules/
+/*.png
+
+# Terraform local state & secrets
+deploy/terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example

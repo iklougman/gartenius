@@ -2,6 +2,7 @@
 
 import { useEditor } from '@/editor/store';
 import { metaFor } from '@/editor/catalog';
+import { GroupsMenu } from './GroupsMenu';
 
 const STATUS_LABEL: Record<string, string> = {
   idle: 'Ready',
@@ -21,13 +22,18 @@ export function Toolbar() {
   const draftFinish = useEditor((s) => s.draftFinish);
   const status = useEditor((s) => s.saveStatus);
   const scene = useEditor((s) => s.scene);
+  const groupSelection = useEditor((s) => s.groupSelection);
+  const ungroupSelection = useEditor((s) => s.ungroupSelection);
+
+  const canGroup = scene.selection.length >= 2;
+  const canUngroup = scene.selection.some((id) => scene.objects[id]?.groupId);
 
   const drawing = tool.objectType ? metaFor(tool.objectType) : null;
   const hint =
-    drawing?.tool === 'place-point'
+    tool.kind === 'drop' || tool.kind === 'place-point'
       ? 'Click to place'
-      : drawing?.tool === 'draw-line'
-        ? 'Click points, double-click to finish'
+      : tool.kind === 'draw-line'
+        ? (drawing?.maxVertices === 2 ? 'Click two points' : 'Click points, double-click to finish')
         : 'Click corners, double-click to finish';
 
   return (
@@ -55,6 +61,16 @@ export function Toolbar() {
       <button onClick={undo} title="Undo (Cmd/Ctrl+Z)">↶</button>
       <button onClick={redo} title="Redo (Cmd/Ctrl+Shift+Z)">↷</button>
       <button onClick={fit} title="Fit to site">⊡ Fit</button>
+
+      <div style={{ width: 1, height: 22, background: 'var(--line)', margin: '0 4px' }} />
+
+      <button onClick={groupSelection} disabled={!canGroup} title="Group selection (Cmd/Ctrl+G)">
+        ⊞ Group
+      </button>
+      <button onClick={ungroupSelection} disabled={!canUngroup} title="Ungroup (Cmd/Ctrl+Shift+G)">
+        ⊟ Ungroup
+      </button>
+      <GroupsMenu />
 
       {drawing && (
         <span style={{ marginLeft: 8, fontSize: 12 }} className="muted">

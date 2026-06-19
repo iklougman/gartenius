@@ -1,0 +1,10 @@
+# Terraform state holds secrets (generated passwords surface in plan/state) and
+# is environment-specific — never commit it.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+override.tf
+override.tf.json

@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { OrbitControls, Grid, Sky, Line, Html } from '@react-three/drei';
 import { useEditor } from '../store';
 import { GardenMesh } from './objects';
+import { Ghost } from './Ghost';
+import { VertexHandles } from './VertexHandles';
 import { Interaction } from './Interaction';
 import { worldX, worldZ, ringCentroidWorld } from './coords';
 import { mat } from './materials';
@@ -17,11 +19,28 @@ export function Scene() {
   const draft = useEditor((s) => s.draft);
   const hover = useEditor((s) => s.hoverSnap);
   const tool = useEditor((s) => s.tool);
+  const extend = useEditor((s) => s.extend);
 
   const selected = new Set(scene.selection);
   const center = useMemo(() => ringCentroidWorld(scene.site.boundary.ring.length ? scene.site.boundary.ring : [{ x: 0, y: 0 } as Point]), [scene.site.boundary.ring]);
 
+  // Live rubber-band from the endpoint being extended to the cursor (Task 8).
+  const extendObj = extend ? scene.objects[extend.id] : null;
+  let extendPts: [number, number, number][] | null = null;
+  if (
+    extend && extendObj && hover &&
+    (extendObj.geometry.kind === 'path' || extendObj.geometry.kind === 'fence')
+  ) {
+    const vs = extendObj.geometry.vertices;
+    const ep = extend.end === 'end' ? vs[vs.length - 1] : vs[0];
+    extendPts = [
+      [worldX(ep), 0.06, worldZ(ep)],
+      [worldX(hover), 0.06, worldZ(hover)],
+    ];
+  }
+
   const drawing = tool.kind === 'draw-polygon' || tool.kind === 'draw-line';
+  const placing = drawing || tool.kind === 'place-point' || tool.kind === 'drop';
   const draftPts: [number, number, number][] = draft
     ? draft.map((p) => [worldX(p), 0.06, worldZ(p)] as [number, number, number])
     : [];
@@ -95,6 +114,12 @@ export function Scene() {
         />
       )}
 
+      {/* per-vertex editing handles for a single selected polyline/polygon object */}
+      {tool.kind === 'select' && scene.selection.length === 1 && scene.objects[scene.selection[0]]
+        && scene.objects[scene.selection[0]].geometry.kind !== 'point' && (
+          <VertexHandles obj={scene.objects[scene.selection[0]]} />
+        )}
+
       {/* draft preview */}
       {drawing && draftPts.length > 0 && (
         <>
@@ -105,6 +130,22 @@ export function Scene() {
               <meshBasicMaterial color="#6cf09a" />
             </mesh>
           ))}
+        </>
+      )}
+
+      {/* extend rubber-band + snap cursor */}
+      {extendPts && (
+        <>
+          <Line points={extendPts} color="#6cf09a" lineWidth={3} dashed dashSize={0.3} gapSize={0.18} />
+          {hover && <SnapCursor x={worldX(hover)} z={worldZ(hover)} />}
+        </>
+      )}
+
+      {/* opaque ghost + square snap cursor while placing */}
+      {placing && (
+        <>
+          <Ghost />
+          {hover && <SnapCursor x={worldX(hover)} z={worldZ(hover)} />}
         </>
       )}
 
@@ -122,6 +163,24 @@ export function Scene() {
       />
       <Interaction />
     </>
+  );
+}
+
+// A square ("quadratic") cursor on the ground at the snapped point.
+function SnapCursor({ x, z }: { x: number; z: number }) {
+  const r = 0.18;
+  return (
+    <Line
+      points={[
+        [x - r, 0.07, z - r],
+        [x + r, 0.07, z - r],
+        [x + r, 0.07, z + r],
+        [x - r, 0.07, z + r],
+        [x - r, 0.07, z - r],
+      ]}
+      color="#6cf09a"
+      lineWidth={2}
+    />
   );
 }
 

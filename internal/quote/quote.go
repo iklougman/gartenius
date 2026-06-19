@@ -148,7 +148,9 @@ func parseObjects(doc []byte) ([]pricing.Object, error) {
 			ID:        o.ID,
 			ProductID: o.ProductID,
 			Measure: pricing.Measurement{
-				AreaMilliM2:     o.AreaMm2 / 1000,
+				// NetAreaMm2 is the billable area (overlap-subtracted), already
+				// resolved to raw area for older docs by scene.Parse.
+				AreaMilliM2:     o.NetAreaMm2 / 1000,
 				PerimeterMilliM: o.PerimeterMm,
 				LengthMilliM:    o.LengthMm,
 				Count:           count,

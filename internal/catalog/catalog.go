@@ -18,12 +18,35 @@ type Product struct {
 	ObjectType string `json:"objectType"`
 }
 
+// CatalogType is the DB-driven type metadata that drives the palette + render.
+// JSON matches the client TypeMeta (frontend/src/editor/catalog.ts).
+type CatalogType struct {
+	Type         string  `json:"type"`
+	Category     string  `json:"category"`
+	Label        string  `json:"label"`
+	Emoji        string  `json:"emoji"`
+	Tool         string  `json:"tool"`
+	GeometryKind string  `json:"geometryKind"`
+	Basis        string  `json:"basis"`
+	Placement    string  `json:"placement"`
+	Height       float64 `json:"height"` // metres
+	WidthMm      *int    `json:"widthMm,omitempty"`
+	FootprintWMm *int    `json:"footprintWMm,omitempty"`
+	FootprintDMm *int    `json:"footprintDMm,omitempty"`
+	MaxVertices  *int    `json:"maxVertices,omitempty"`
+	Form         string  `json:"form,omitempty"`
+	MaterialKey  string  `json:"materialKey,omitempty"`
+	Color        string  `json:"color,omitempty"`
+	Image        string  `json:"image,omitempty"`
+}
+
 // Bundle is everything the client needs for one region.
 type Bundle struct {
 	Region         string         `json:"region"`
 	CatalogVersion int64          `json:"catalogVersion"`
 	Products       []Product      `json:"products"`
 	Rules          []pricing.Rule `json:"rules"` // material + labor
+	Types          []CatalogType  `json:"types"` // dynamic palette/render metadata
 }
 
 // Reader is the persistence port (pgx implementation is build-tagged).

@@ -8,3 +8,26 @@ RUN npm install
 
 # Overridden by compose to bind 0.0.0.0 on the in-container port.
 CMD ["npm", "run", "dev"]
+
+# ── production build ─────────────────────────────────────────────────────────
+# Compile the Next.js app, then run it with `next start`. NEXT_PUBLIC_API_BASE is
+# empty so the client calls /v1 same-origin; the rewrite to API_INTERNAL_URL is
+# read at container start (see frontend/next.config.mjs).
+FROM node:20-alpine AS web-build
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_API_BASE=""
+COPY frontend/package.json frontend/package-lock.json* ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM node:20-alpine AS prod
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+COPY --from=web-build /app/package.json /app/package-lock.json* ./
+COPY --from=web-build /app/node_modules ./node_modules
+COPY --from=web-build /app/.next ./.next
+COPY --from=web-build /app/public ./public
+COPY --from=web-build /app/next.config.mjs ./next.config.mjs
+EXPOSE 3000
+CMD ["npm", "run", "start", "--", "-H", "0.0.0.0", "-p", "3000"]

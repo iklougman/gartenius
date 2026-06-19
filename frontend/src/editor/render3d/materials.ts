@@ -138,6 +138,83 @@ const roof: Draw = (ctx, s) => {
   }
 };
 
+// Running-bond brick: warm clay courses offset by half a brick, light mortar.
+const brick: Draw = (ctx, s) => {
+  fill(ctx, s, '#9a9088'); // mortar base
+  const rows = 8;
+  const bh = s / rows;
+  const bw = s / 4;
+  for (let r = 0; r < rows; r++) {
+    const y = r * bh;
+    const offset = (r % 2) * (bw / 2);
+    for (let x = -bw; x < s; x += bw) {
+      const shade = 150 + ((Math.random() * 28) | 0);
+      ctx.fillStyle = `rgb(${shade},${(shade * 0.55) | 0},${(shade * 0.42) | 0})`;
+      ctx.fillRect(x + offset + 1.5, y + 1.5, bw - 3, bh - 3);
+    }
+  }
+};
+
+// Brushed steel: cool neutral grey with faint vertical streaks.
+const steel: Draw = (ctx, s) => {
+  fill(ctx, s, '#9fa4a8');
+  ctx.globalAlpha = 0.12;
+  for (let i = 0; i < 120; i++) {
+    const g = 150 + ((Math.random() * 70) | 0);
+    ctx.strokeStyle = `rgb(${g},${g + 4},${g + 8})`;
+    ctx.lineWidth = 1;
+    const x = Math.random() * s;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, s); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+};
+
+// Slate roof: cool dark-grey overlapping courses.
+const slate: Draw = (ctx, s) => {
+  fill(ctx, s, '#414750');
+  speckle(ctx, s, ['#3a4048', '#4a5159', '#353a42'], 500, 1.4);
+  ctx.strokeStyle = '#2c3138'; ctx.lineWidth = 2;
+  for (let y = 0; y < s; y += s / 7) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(s, y); ctx.stroke();
+  }
+};
+
+// Natural stone: grey aggregate with irregular jointing.
+const stone: Draw = (ctx, s) => {
+  fill(ctx, s, '#8d8880');
+  speckle(ctx, s, ['#7c776e', '#9b968c', '#6f6a61', '#a7a298'], 1800, 2);
+  ctx.strokeStyle = '#6a655c'; ctx.lineWidth = s * 0.02;
+  ctx.strokeRect(0, 0, s, s);
+};
+
+// Glass: pale cool tint (rendered translucent in the registry).
+const glass: Draw = (ctx, s) => {
+  fill(ctx, s, '#cfe0e4');
+  ctx.globalAlpha = 0.2;
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = s * 0.04;
+  ctx.beginPath(); ctx.moveTo(0, s * 0.7); ctx.lineTo(s * 0.7, 0); ctx.stroke(); // soft glare streak
+  ctx.globalAlpha = 1;
+};
+
+// ── painter registry ─────────────────────────────────────────────────────────
+// Exposed so the 2D palette can paint material thumbnails from the SAME source
+// as the 3D scene (one definition of what each material looks like).
+
+export type MaterialPainter = Draw;
+
+export const PAINTERS: Record<string, MaterialPainter> = {
+  tile, paver, grass, hedge, soil, wood, concrete, flowerbed, shrub, meadow,
+  plaster, roof, brick, steel, slate, stone, glass,
+};
+
+/** Paint a material's pattern onto a 2D canvas context at size×size. */
+export function paintMaterial(name: string, ctx: CanvasRenderingContext2D, size: number): boolean {
+  const draw = PAINTERS[name];
+  if (!draw) return false;
+  draw(ctx, size);
+  return true;
+}
+
 // ── material registry ────────────────────────────────────────────────────────
 
 let cache: Partial<Record<string, THREE.Material>> | null = null;
@@ -161,11 +238,22 @@ function build(): Record<string, THREE.Material> {
     // structures
     wall: std(texture(plaster, 1), 0.9),
     roof: std(texture(roof, 1), 0.8),
+    brick: std(texture(brick, 1), 0.85),
+    steel: std(texture(steel, 1), 0.45, 0.6),
+    slate: std(texture(slate, 1), 0.7),
+    stone: std(texture(stone, 1), 0.8),
+    glass: new THREE.MeshStandardMaterial({ map: texture(glass, 1), transparent: true, opacity: 0.5, roughness: 0.1, metalness: 0.1 }),
     // functional
     hedge: std(texture(hedge, 2), 1),
     fence: std(texture(wood, 1), 0.8),
     bed_soil: std(texture(soil, 1), 1),
     bed_wood: std(texture(wood, 1), 0.8),
+    // utility props (presentational)
+    pool_liner: new THREE.MeshStandardMaterial({ color: '#2f9ad6', roughness: 0.4 }),
+    plastic_blue: new THREE.MeshStandardMaterial({ color: '#3a7bd5', roughness: 0.5 }),
+    plastic_yellow: new THREE.MeshStandardMaterial({ color: '#e0b34f', roughness: 0.5 }),
+    plastic_red: new THREE.MeshStandardMaterial({ color: '#d6534a', roughness: 0.5 }),
+    foliage: new THREE.MeshStandardMaterial({ color: '#3f7a37', roughness: 0.9 }),
     // markers + ground plane
     lamp_post: new THREE.MeshStandardMaterial({ color: '#3a3f3c', roughness: 0.6, metalness: 0.5 }),
     lamp_glow: new THREE.MeshStandardMaterial({ color: '#ffe9a8', emissive: '#ffd766', emissiveIntensity: 1.2 }),

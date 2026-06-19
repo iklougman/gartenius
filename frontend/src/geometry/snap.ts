@@ -1,16 +1,16 @@
 // Snapping in world (mm) space. Resolves a raw cursor world-point to a clean
-// target: nearest existing vertex first (within a screen-space tolerance),
-// otherwise the grid. Keeps committed geometry on tidy integer-mm coordinates.
+// target so elements stick together: nearest existing VERTEX first, then the
+// nearest point on an existing EDGE (makes objects "sticky"), otherwise the
+// grid. Keeps committed geometry on tidy integer-mm coordinates.
 
 import type { Point, SceneState } from '@/editor/scene';
 import { mm } from '@/editor/scene';
 
 export interface SnapResult {
   point: Point;
-  kind: 'vertex' | 'grid';
+  kind: 'vertex' | 'edge' | 'grid';
 }
 
-/** Quantize to the nearest grid step (mm). */
 function toGrid(p: Point, stepMm: number): Point {
   return {
     x: mm(Math.round(p.x / stepMm) * stepMm),
@@ -18,8 +18,9 @@ function toGrid(p: Point, stepMm: number): Point {
   };
 }
 
-function* allVertices(scene: SceneState): Generator<Point> {
+function* allVertices(scene: SceneState, exclude?: ReadonlySet<string>): Generator<Point> {
   for (const id of scene.order) {
+    if (exclude?.has(id)) continue;
     const o = scene.objects[id];
     if (!o) continue;
     const g = o.geometry;
@@ -30,28 +31,75 @@ function* allVertices(scene: SceneState): Generator<Point> {
   yield* scene.site.boundary.ring;
 }
 
+/** Every edge segment [a,b] of polygons (closed), polylines (open) + the site. */
+function* allEdges(scene: SceneState, exclude?: ReadonlySet<string>): Generator<[Point, Point]> {
+  const ring = (pts: Point[], closed: boolean) => {
+    const out: [Point, Point][] = [];
+    const n = pts.length;
+    for (let i = 0; i < (closed ? n : n - 1); i++) out.push([pts[i], pts[(i + 1) % n]]);
+    return out;
+  };
+  for (const id of scene.order) {
+    if (exclude?.has(id)) continue;
+    const o = scene.objects[id];
+    if (!o) continue;
+    const g = o.geometry;
+    if (g.kind === 'polygon') yield* ring(g.ring, true);
+    else if (g.kind === 'path' || g.kind === 'fence') yield* ring(g.vertices, false);
+  }
+  yield* ring(scene.site.boundary.ring, true);
+}
+
+/** Closest point on segment ab to p (mm). */
+function closestOnSegment(p: Point, a: Point, b: Point): Point {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return { x: a.x, y: a.y };
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return { x: mm(a.x + t * dx), y: mm(a.y + t * dy) };
+}
+
 /**
- * @param world   raw cursor position in mm
- * @param scene   current scene (for vertex targets)
  * @param gridMm  grid step in mm (e.g. 250)
- * @param tolMm   snap radius in mm (derive from pixels / camera.scale)
+ * @param tolMm   snap radius in mm (derive from pixels / camera distance)
+ * @param exclude object ids to ignore (e.g. the object whose vertex is being
+ *                dragged, so it never snaps to itself)
  */
 export function snap(
   world: Point,
   scene: SceneState,
   gridMm: number,
   tolMm: number,
+  exclude?: ReadonlySet<string>,
 ): SnapResult {
+  // 1) nearest vertex
   let bestV: Point | null = null;
-  let bestD = tolMm;
-  for (const v of allVertices(scene)) {
+  let bestVD = tolMm;
+  for (const v of allVertices(scene, exclude)) {
     const d = Math.hypot(v.x - world.x, v.y - world.y);
-    if (d <= bestD) {
-      bestD = d;
+    if (d <= bestVD) {
+      bestVD = d;
       bestV = v;
     }
   }
   if (bestV) return { point: { x: bestV.x, y: bestV.y }, kind: 'vertex' };
+
+  // 2) nearest point on an edge (sticky)
+  let bestE: Point | null = null;
+  let bestED = tolMm;
+  for (const [a, b] of allEdges(scene, exclude)) {
+    const c = closestOnSegment(world, a, b);
+    const d = Math.hypot(c.x - world.x, c.y - world.y);
+    if (d <= bestED) {
+      bestED = d;
+      bestE = c;
+    }
+  }
+  if (bestE) return { point: bestE, kind: 'edge' };
+
+  // 3) grid
   return { point: toGrid(world, gridMm), kind: 'grid' };
 }
 

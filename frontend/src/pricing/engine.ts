@@ -220,6 +220,7 @@ function describe(productId: string, r: Rule, name?: ProductNamer): string {
 /** Bridge from a scene Measurement (Mm/Mm2) to the milli-unit pricing input. */
 export function toPricingMeasure(m: {
   areaMm2: Mm2;
+  netAreaMm2?: Mm2;
   perimeterMm: Mm;
   lengthMm: Mm;
   volumeMm3: number;
@@ -228,8 +229,9 @@ export function toPricingMeasure(m: {
   // mm² -> milli-m²  is  / 1000  (1 m² = 1e6 mm²; milli-m² = 1e3 per m²).
   // Use TRUNCATION to match the server exactly (Go integer division in
   // quote.parseObjects / seed.PricingMeasure), so client estimate == quote.
+  // Bill the NET (overlap-subtracted) area so covered regions count once.
   return {
-    areaMilliM2: Math.trunc(m.areaMm2 / 1000),
+    areaMilliM2: Math.trunc((m.netAreaMm2 ?? m.areaMm2) / 1000),
     perimeterMilliM: Math.trunc(m.perimeterMm),
     lengthMilliM: Math.trunc(m.lengthMm),
     volumeMilliM3: Math.trunc(m.volumeMm3 / 1_000_000),

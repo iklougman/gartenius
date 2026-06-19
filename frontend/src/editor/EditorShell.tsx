@@ -4,6 +4,8 @@ import { useEffect } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { useEditor } from './store';
+import { usePalettes } from '@/palette/store';
+import { DEMO_USER } from '@/api/devAuth';
 import { Scene } from './render3d/Scene';
 import { Palette } from '@/components/Palette';
 import { Toolbar } from '@/components/Toolbar';
@@ -12,6 +14,7 @@ import { DimensionsPanel } from '@/components/DimensionsPanel';
 import { AttributesPanel } from '@/components/AttributesPanel';
 import { PricingPanel } from '@/components/PricingPanel';
 import { QuotePanel } from '@/components/QuotePanel';
+import { ContextMenu } from '@/components/ContextMenu';
 
 export default function EditorShell({ projectId }: { projectId: string }) {
   const error = useEditor((s) => s.error);
@@ -19,13 +22,25 @@ export default function EditorShell({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     void useEditor.getState().load(projectId);
+    usePalettes.getState().load(DEMO_USER); // load this user's palettes on entry
+    // Best-effort flush when the tab is hidden/closed so nothing is lost.
+    const flush = () => void useEditor.getState()._autosave?.flush();
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', flush);
+    };
   }, [projectId]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
       <Toolbar />
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-        <aside style={{ width: 210, borderRight: '1px solid var(--line)', background: 'var(--panel)', overflowY: 'auto' }}>
+        <aside style={{ width: 210, borderRight: '1px solid var(--line)', background: 'var(--panel)', display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
           <Palette />
         </aside>
 
@@ -51,8 +66,9 @@ export default function EditorShell({ projectId }: { projectId: string }) {
             </div>
           )}
           <div style={{ position: 'absolute', bottom: 10, left: 12, fontSize: 11 }} className="muted">
-            Left-drag: draw / move · Right-drag: orbit · Middle-drag: pan · Scroll: zoom · Double-click: finish
+            Left-drag: draw / move · Ctrl-click: multi-select · Double-click handle: delete / edge: insert · Click endpoint: extend · [ ] rotate ghost · Right-click: menu / finish · ⌘G: group
           </div>
+          <ContextMenu />
         </div>
 
         <aside style={{ width: 280, borderLeft: '1px solid var(--line)', background: 'var(--panel)', overflowY: 'auto' }}>

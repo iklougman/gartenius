@@ -1,0 +1,13 @@
+# Automatic HTTPS via Let's Encrypt. Caddy obtains + renews the cert for $DOMAIN
+# (needs ports 80/443 reachable and an A record pointing at this host) and
+# reverse-proxies everything to the Next.js web container, which itself proxies
+# /v1 to the API. $DOMAIN and $ACME_EMAIL are injected from deploy/.env.
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy web:3000
+}

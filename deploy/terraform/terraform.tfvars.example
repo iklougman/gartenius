@@ -1,0 +1,21 @@
+# Copy to terraform.tfvars and fill in. Run: terraform init && terraform apply
+
+billing_account_id = "01ABCD-23EFGH-45IJKL"
+org_id             = "123456789012" # or set folder_id instead
+# folder_id        = "987654321098"
+
+project_id = "gartenius" # a short random suffix is appended automatically
+
+domain     = "garden.example.com"
+acme_email = "you@example.com"
+
+git_repo_url = "https://github.com/you/lawn-rider.git"
+git_branch   = "main"
+
+# Lock SSH to your IP (recommended). Find it: curl ifconfig.me
+ssh_source_cidr = "0.0.0.0/0"
+
+# Free-tier defaults (change only if you understand the cost):
+# region       = "us-central1"
+# zone         = "us-central1-a"
+# machine_type = "e2-micro"

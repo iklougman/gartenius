@@ -75,7 +75,7 @@ CREATE TABLE garden_objects (
   project_id    UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   layer_id      TEXT,                           -- scene layer id (not FK'd)
   category      TEXT NOT NULL CHECK (category IN
-                  ('ground','structure','functional','plant','marker')),
+                  ('ground','structure','functional','plant','decoration','marker','utility')),
   type          TEXT NOT NULL,                 -- specific kind within category
   geometry_kind TEXT NOT NULL CHECK (geometry_kind IN
                   ('polygon','path','fence','point')),
@@ -156,6 +156,30 @@ CREATE TABLE products (
   active      BOOLEAN NOT NULL DEFAULT TRUE
 );
 CREATE INDEX products_material_idx ON products (material_id);
+
+-- Type metadata that drives the editor palette + 3D render (dynamic catalog).
+CREATE TABLE catalog_types (
+  type           TEXT PRIMARY KEY,
+  category       TEXT NOT NULL,
+  label          TEXT NOT NULL,
+  emoji          TEXT NOT NULL DEFAULT '',
+  tool           TEXT NOT NULL,                 -- draw-polygon|draw-line|place-point|drop
+  geometry_kind  TEXT NOT NULL,                 -- polygon|path|fence|point
+  basis          TEXT NOT NULL,                 -- unit|area|perimeter|volume|fixed|none
+  placement      TEXT NOT NULL DEFAULT 'draw',  -- draw|drop
+  height_mm      INT NOT NULL DEFAULT 100,
+  width_mm       INT,                            -- path strip width
+  footprint_w_mm INT,                            -- default footprint for 'drop'
+  footprint_d_mm INT,
+  max_vertices   INT,                            -- auto-finish (fence = 2)
+  form           TEXT,                           -- building|pergola|platform
+  material_key   TEXT,
+  color          TEXT,
+  image          TEXT,                            -- optional palette thumbnail path
+  sort_order     INT NOT NULL DEFAULT 0,
+  active         BOOLEAN NOT NULL DEFAULT TRUE
+);
+CREATE INDEX catalog_types_category_idx ON catalog_types (category);
 
 -- Deferred FK now that products exists.
 ALTER TABLE garden_objects

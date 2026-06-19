@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# First-boot provisioning for the Gartenius VM. Idempotent: safe to re-run on
+# every boot (GCE re-runs the startup script). Builds the app from source on the
+# box — a swapfile keeps the 1 GB e2-micro from OOMing during the Next.js build.
+set -euxo pipefail
+
+# 1. Swap (4 GB) so the build fits in 1 GB RAM.
+if [ ! -f /swapfile ]; then
+  fallocate -l 4G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=4096
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+# 2. Docker Engine + compose plugin.
+if ! command -v docker >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -y
+  apt-get install -y ca-certificates curl git openssl
+  curl -fsSL https://get.docker.com | sh
+  systemctl enable --now docker
+fi
+
+# 3. Source.
+APP_DIR=/opt/gartenius
+if [ ! -d "$APP_DIR/.git" ]; then
+  git clone --branch "${git_branch}" "${git_repo_url}" "$APP_DIR"
+else
+  git -C "$APP_DIR" pull --ff-only || true
+fi
+
+# 4. Environment + secrets (generated once, on the box).
+ENV_FILE="$APP_DIR/deploy/.env"
+if [ ! -f "$ENV_FILE" ]; then
+  cat > "$ENV_FILE" <<EOF
+POSTGRES_DB=gartenius
+POSTGRES_USER=gartenius
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+JWT_SECRET=$(openssl rand -hex 32)
+DOMAIN=${domain}
+ACME_EMAIL=${acme_email}
+EOF
+  chmod 600 "$ENV_FILE"
+fi
+
+# 5. Build + launch the stack (Caddy fetches TLS once DNS resolves to this host).
+cd "$APP_DIR/deploy"
+docker compose -f docker-compose.prod.yml up -d --build

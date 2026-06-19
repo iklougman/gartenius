@@ -64,6 +64,20 @@ func Insert(ctx context.Context, db Execer) error {
 			return wrap("material_prices", err)
 		}
 	}
+	for _, t := range b.Types {
+		if err := db.Exec(ctx,
+			`INSERT INTO catalog_types
+			   (type, category, label, emoji, tool, geometry_kind, basis, placement,
+			    height_mm, width_mm, footprint_w_mm, footprint_d_mm, max_vertices,
+			    form, material_key, color, image, sort_order)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+			 ON CONFLICT (type) DO NOTHING`,
+			t.Type, t.Category, t.Label, t.Emoji, t.Tool, t.Geom, t.Basis, t.Placement,
+			t.HeightMm, nzInt(t.WidthMm), nzInt(t.FootW), nzInt(t.FootD), nzInt(t.MaxV),
+			text(t.Form), text(t.MaterialKey), text(t.Color), text(t.Image), t.Sort); err != nil {
+			return wrap("catalog_types", err)
+		}
+	}
 	for _, c := range b.Contractors {
 		if err := db.Exec(ctx,
 			`INSERT INTO contractors (id, user_id, company_name, rating)
@@ -190,6 +204,14 @@ func text(s string) any {
 		return nil
 	}
 	return s
+}
+
+// nzInt maps 0 → NULL (for nullable int columns: width/footprint/max_vertices).
+func nzInt(n int) any {
+	if n == 0 {
+		return nil
+	}
+	return n
 }
 
 func tptr(t *time.Time) any {

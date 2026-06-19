@@ -87,28 +87,43 @@ function StructureMesh({ obj }: { obj: GardenObject }) {
     <group>
       {meta.form === 'building' && (
         <>
-          <mesh geometry={walls} material={mat('wall')} castShadow receiveShadow />
-          <mesh geometry={roofGeo} material={mat('roof')} position={[0, 0.02, 0]} castShadow />
+          <mesh geometry={walls} material={mat(meta.materialKey ?? 'wall')} castShadow receiveShadow />
+          <mesh geometry={roofGeo} material={mat(meta.roofKey ?? 'roof')} position={[0, 0.02, 0]} castShadow />
         </>
       )}
       {meta.form === 'pergola' && (
         <>
           {[[box.minX, box.minZ], [box.maxX, box.minZ], [box.minX, box.maxZ], [box.maxX, box.maxZ]].map(([px, pz], i) => (
-            <mesh key={i} position={[px, h / 2, pz]} material={mat('fence')} castShadow>
+            <mesh key={i} position={[px, h / 2, pz]} material={mat(meta.materialKey ?? 'fence')} castShadow>
               <boxGeometry args={[0.12, h, 0.12]} />
             </mesh>
           ))}
-          <mesh position={[box.cx, h, box.cz]} material={mat('fence')} castShadow>
+          <mesh position={[box.cx, h, box.cz]} material={mat(meta.materialKey ?? 'fence')} castShadow>
             <boxGeometry args={[box.w + 0.2, 0.12, box.d + 0.2]} />
           </mesh>
         </>
       )}
       {meta.form === 'platform' && (
-        <mesh geometry={walls} material={mat(platformMaterial(obj.type))} castShadow receiveShadow />
+        <mesh geometry={walls} material={mat(meta.materialKey ?? platformMaterial(obj.type))} castShadow receiveShadow />
       )}
       <Html position={[cx, h + 0.35, cz]} center distanceFactor={22} style={{ pointerEvents: 'none' }}>
         <div style={labelStyle}>{meta.emoji} {meta.label}</div>
       </Html>
+    </group>
+  );
+}
+
+// Pool: tiled box walls with a water surface set just below the rim.
+function PoolMesh({ obj }: { obj: GardenObject }) {
+  const meta = metaFor(obj.type);
+  const ring = (obj.geometry as { ring: Point[] }).ring;
+  const h = meta.height;
+  const walls = useMemo(() => extrudeUp(ring, h), [ring, h]);
+  const water = useMemo(() => flatShape(ring, Math.max(0.02, h - 0.06)), [ring, h]);
+  return (
+    <group>
+      <mesh geometry={walls} material={mat(meta.materialKey ?? 'tile')} castShadow receiveShadow />
+      <mesh geometry={water} material={mat('water')} />
     </group>
   );
 }
@@ -243,15 +258,102 @@ function IconMarker({ obj }: { obj: GardenObject }) {
   );
 }
 
+// ── utility props (presentational, point-placed) ─────────────────────────────
+
+// Bestway-style round inflatable: a fat blue ring wall + inner water disc.
+function AirPoolMesh({ obj }: { obj: GardenObject }) {
+  const g = obj.geometry as { at: Point };
+  const x = worldX(g.at), z = worldZ(g.at);
+  const r = 1.6, wall = 0.6;
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position={[0, wall / 2, 0]} material={mat('pool_liner')} castShadow>
+        <cylinderGeometry args={[r, r, wall, 32, 1, true]} />
+      </mesh>
+      <mesh position={[0, wall - 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]} material={mat('water')}>
+        <circleGeometry args={[r - 0.05, 32]} />
+      </mesh>
+    </group>
+  );
+}
+
+// Children's slide (Kinderrutsche): top platform, sloped chute, ladder posts.
+function SlideMesh({ obj }: { obj: GardenObject }) {
+  const g = obj.geometry as { at: Point };
+  const x = worldX(g.at), z = worldZ(g.at);
+  return (
+    <group position={[x, 0, z]}>
+      {/* top platform */}
+      <mesh position={[-0.6, 1.0, 0]} material={mat('plastic_blue')} castShadow>
+        <boxGeometry args={[0.5, 0.06, 0.6]} />
+      </mesh>
+      {/* sloped chute */}
+      <mesh position={[0.35, 0.55, 0]} rotation={[0, 0, -0.7]} material={mat('plastic_yellow')} castShadow>
+        <boxGeometry args={[1.5, 0.06, 0.5]} />
+      </mesh>
+      {/* ladder posts */}
+      {[[-0.85, 0.3], [-0.85, -0.3]].map(([px, pz], i) => (
+        <mesh key={i} position={[px, 0.5, pz]} material={mat('plastic_red')} castShadow>
+          <cylinderGeometry args={[0.04, 0.04, 1.0, 8]} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+// Flower cluster: a few stems topped with coloured blooms over a soil base.
+function FlowerMesh({ obj }: { obj: GardenObject }) {
+  const g = obj.geometry as { at: Point };
+  const x = worldX(g.at), z = worldZ(g.at);
+  const blooms: [number, number, string][] = [
+    [0, 0, '#d46a8a'], [0.18, 0.12, '#e0b34f'], [-0.16, 0.14, '#b76fc0'],
+    [0.1, -0.16, '#e88a3c'], [-0.12, -0.12, '#e85a6a'],
+  ];
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} material={mat('soil')}>
+        <circleGeometry args={[0.32, 20]} />
+      </mesh>
+      {blooms.map(([bx, bz, color], i) => {
+        const hgt = 0.3 + (i % 2) * 0.08;
+        return (
+          <group key={i} position={[bx, 0, bz]}>
+            <mesh position={[0, hgt / 2, 0]} material={mat('foliage')}>
+              <cylinderGeometry args={[0.012, 0.012, hgt, 6]} />
+            </mesh>
+            <mesh position={[0, hgt, 0]} castShadow>
+              <sphereGeometry args={[0.07, 10, 10]} />
+              <meshStandardMaterial color={color} roughness={0.7} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 // ── dispatch ─────────────────────────────────────────────────────────────────
+
+// Point-placed presentational props are dispatched by TYPE (not category), so
+// reclassifying them (e.g. flower → plant, air_pool → decoration) never routes
+// a point geometry into the polygon ZoneMesh.
+const PROP_MESHES: Partial<Record<GardenObject['type'], (p: { obj: GardenObject }) => React.ReactElement>> = {
+  air_pool: AirPoolMesh,
+  kids_slide: SlideMesh,
+  flower: FlowerMesh,
+};
 
 export function GardenMesh({ obj, selected }: { obj: GardenObject; selected: boolean }) {
   const meta = metaFor(obj.type);
   const lift = obj.geometry.kind === 'polygon' ? meta.height + 0.03 : 0.06;
+  const Prop = PROP_MESHES[obj.type];
+  const isZone =
+    !Prop && (obj.category === 'ground' || obj.category === 'plant') && obj.geometry.kind === 'polygon';
   return (
     <group userData={{ objectId: obj.id }}>
-      {obj.category === 'ground' || obj.category === 'plant' ? <ZoneMesh obj={obj} /> : null}
-      {obj.category === 'structure' ? <StructureMesh obj={obj} /> : null}
+      {isZone ? <ZoneMesh obj={obj} /> : null}
+      {obj.category === 'structure' && obj.type === 'pool' ? <PoolMesh obj={obj} /> : null}
+      {obj.category === 'structure' && obj.type !== 'pool' ? <StructureMesh obj={obj} /> : null}
       {obj.category === 'functional' && obj.type === 'path_tile' ? <PathMesh obj={obj} /> : null}
       {obj.category === 'functional' && obj.type === 'driveway_tile' ? <PathMesh obj={obj} /> : null}
       {obj.category === 'functional' && (obj.type === 'fence_panel' || obj.type === 'gate_panel') ? <FenceMesh obj={obj} /> : null}
@@ -259,6 +361,7 @@ export function GardenMesh({ obj, selected }: { obj: GardenObject; selected: boo
       {obj.category === 'functional' && obj.type === 'raised_garden_bed' ? <RaisedBedMesh obj={obj} /> : null}
       {obj.category === 'marker' && obj.type === 'light_point' ? <LampMesh obj={obj} /> : null}
       {obj.category === 'marker' && obj.type !== 'light_point' ? <IconMarker obj={obj} /> : null}
+      {Prop ? <Prop obj={obj} /> : null}
       {selected && <Line points={footprint(obj, lift)} color="#6cf09a" lineWidth={3} />}
     </group>
   );

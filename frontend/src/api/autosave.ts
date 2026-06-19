@@ -13,6 +13,7 @@ interface AutosaveHooks {
 
 const DEBOUNCE_MS = 700;
 const MAX_BATCH = 25;
+const HEARTBEAT_MS = 5000; // guarantee positions persist at least every 5s
 
 /**
  * Batches committed commands and flushes them to POST /commands with optimistic
@@ -24,11 +25,19 @@ export class Autosave {
   private pending: Command[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private inflight = false;
+  // Heartbeat: flush at least every 5s so a refresh always restores positions.
+  private heartbeat = setInterval(() => void this.flush(), HEARTBEAT_MS);
 
   constructor(
     private projectId: string,
     private hooks: AutosaveHooks,
   ) {}
+
+  /** Stop timers (call before discarding this instance). */
+  stop(): void {
+    clearInterval(this.heartbeat);
+    if (this.timer) clearTimeout(this.timer);
+  }
 
   /** Queue a committed command for persistence. */
   enqueue(cmd: Command): void {

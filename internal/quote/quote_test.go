@@ -75,6 +75,57 @@ func TestFreezeTerraceQuote(t *testing.T) {
 	}
 }
 
+// Overlap netting: a 40 m² surface half-covered from above (netAreaMm2 = 20 m²)
+// must be billed on the NET area, not the raw footprint. A doc WITHOUT the field
+// (older client) falls back to the raw area.
+func TestQuoteBillsNetArea(t *testing.T) {
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	rules := []pricing.Rule{
+		{ID: "m1", Kind: "material", ProductID: "tile", Basis: pricing.BasisArea, RateCents: 7500, ValidFrom: from, Version: 1},
+	}
+	bundle := catalog.Bundle{Region: "DE-BY", CatalogVersion: 1, Rules: rules}
+
+	cases := []struct {
+		name      string
+		doc       string
+		wantCents int64
+	}{
+		{
+			name:      "nets to half when covered",
+			doc:       `{"objects":{"o1":{"id":"o1","productId":"tile","measure":{"areaMm2":40000000,"netAreaMm2":20000000}}}}`,
+			wantCents: 150000, // 20 m² × 7500
+		},
+		{
+			name:      "fully covered bills zero (present and zero, not fallback)",
+			doc:       `{"objects":{"o1":{"id":"o1","productId":"tile","measure":{"areaMm2":40000000,"netAreaMm2":0}}}}`,
+			wantCents: 0,
+		},
+		{
+			name:      "absent netAreaMm2 falls back to raw area",
+			doc:       `{"objects":{"o1":{"id":"o1","productId":"tile","measure":{"areaMm2":40000000}}}}`,
+			wantCents: 300000, // 40 m² × 7500
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := NewService(
+				fakeProjects{doc: []byte(tc.doc), region: "DE-BY", version: 1},
+				fakeCatalog{bundle: bundle},
+				&fakeStore{},
+				func() string { return "q" },
+			)
+			q, err := svc.Create(context.Background(), "p", "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if q.TotalCents != tc.wantCents {
+				t.Fatalf("total = %d, want %d", q.TotalCents, tc.wantCents)
+			}
+		})
+	}
+}
+
 // Objects without a product (unpriced placeholders) are skipped.
 func TestUnpricedObjectsSkipped(t *testing.T) {
 	doc := []byte(`{"objects":{"o1":{"id":"o1","measure":{"areaMm2":10000000}}}}`)

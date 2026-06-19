@@ -1,5 +1,6 @@
 import type { Rule, Basis } from '@/pricing/engine';
 import type { Command } from '@/editor/commands';
+import type { TypeMeta } from '@/editor/catalog';
 
 /** GET /v1/projects/{id} and POST .../commands responses. */
 export interface ProjectState {
@@ -20,6 +21,8 @@ export interface CatalogBundle {
   catalogVersion: number;
   products: CatalogProduct[];
   rules: Rule[];
+  /** DB-driven type metadata; overrides the static catalog at runtime. */
+  types?: TypeMeta[];
 }
 
 export interface QuoteLineItem {

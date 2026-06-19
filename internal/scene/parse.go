@@ -31,7 +31,11 @@ type Object struct {
 	Locked       bool
 	ZIndex       int
 	// derived measurements (mm)
-	AreaMm2     int64
+	AreaMm2 int64
+	// NetAreaMm2 is the billable area after overlap subtraction (regions covered
+	// by anything stacked above are removed). Falls back to AreaMm2 when absent
+	// (older docs). Pricing bills this; the projection keeps raw AreaMm2.
+	NetAreaMm2  int64
 	PerimeterMm int64
 	LengthMm    int64
 	// centroid (mm) — cheap location for queries
@@ -74,9 +78,12 @@ type rawGeometry struct {
 }
 
 type rawMeasure struct {
-	AreaMm2     int64 `json:"areaMm2"`
-	PerimeterMm int64 `json:"perimeterMm"`
-	LengthMm    int64 `json:"lengthMm"`
+	AreaMm2 int64 `json:"areaMm2"`
+	// Pointer so we can tell "absent (old doc)" from "present and zero (fully
+	// covered)" — a covered object must bill 0, not fall back to raw area.
+	NetAreaMm2  *int64 `json:"netAreaMm2"`
+	PerimeterMm int64  `json:"perimeterMm"`
+	LengthMm    int64  `json:"lengthMm"`
 }
 
 // Parse returns the objects in document order.
@@ -104,6 +111,10 @@ func Parse(raw []byte) ([]Object, error) {
 			_ = json.Unmarshal(ro.Attributes, &attrs)
 		}
 		px, py := centroid(ro.Geometry)
+		netArea := ro.Measure.AreaMm2
+		if ro.Measure.NetAreaMm2 != nil {
+			netArea = *ro.Measure.NetAreaMm2
+		}
 		out = append(out, Object{
 			ID:            firstNonEmpty(ro.ID, id),
 			LayerID:       ro.LayerID,
@@ -118,6 +129,7 @@ func Parse(raw []byte) ([]Object, error) {
 			Locked:        ro.Locked,
 			ZIndex:        ro.ZIndex,
 			AreaMm2:       ro.Measure.AreaMm2,
+			NetAreaMm2:    netArea,
 			PerimeterMm:   ro.Measure.PerimeterMm,
 			LengthMm:      ro.Measure.LengthMm,
 			PosXMm:        px,

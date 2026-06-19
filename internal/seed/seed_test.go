@@ -113,7 +113,7 @@ type fakeDB struct {
 func (f *fakeDB) Exec(_ context.Context, sql string, _ ...any) error {
 	for _, tbl := range []string{
 		"users", "suppliers", "materials", "products", "catalog_versions",
-		"material_prices", "contractors", "contractor_service_areas",
+		"material_prices", "catalog_types", "contractors", "contractor_service_areas",
 		"price_rules", "projects", "sites", "layers",
 		"project_documents", "garden_objects", "project_commands", "project_snapshots",
 	} {
@@ -129,13 +129,18 @@ func TestInsertCoversAllTablesIdempotently(t *testing.T) {
 	if err := Insert(context.Background(), f); err != nil {
 		t.Fatal(err)
 	}
-	n := len(catalogTable) // 30 priced types
+	priced := 0
+	for _, td := range typeDefs {
+		if td.rate > 0 {
+			priced++
+		}
+	}
 	want := map[string]int{
-		"users": 5, "suppliers": 2, "materials": n, "products": n,
-		"catalog_versions": 1, "material_prices": n, "contractors": 3,
-		"contractor_service_areas": 3, "price_rules": n,
+		"users": 5, "suppliers": 2, "materials": priced, "products": priced,
+		"catalog_versions": 1, "material_prices": priced, "contractors": 3,
+		"contractor_service_areas": 3, "price_rules": priced, "catalog_types": len(typeDefs),
 		"projects": 3, "sites": 3, "layers": 9, "project_documents": 3,
-		"garden_objects": 24, "project_commands": 24, "project_snapshots": 3,
+		"garden_objects": 51, "project_commands": 51, "project_snapshots": 3,
 	}
 	for tbl, c := range want {
 		if f.tables[tbl] != c {
