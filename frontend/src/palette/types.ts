@@ -9,9 +9,9 @@ export type PaletteGroup = 'surfaces' | 'edges' | 'objects';
 export const PALETTE_GROUPS: readonly PaletteGroup[] = ['surfaces', 'edges', 'objects'];
 
 export const GROUP_LABEL: Record<PaletteGroup, string> = {
-  surfaces: 'Surfaces',
-  edges: 'Edge tools',
-  objects: 'Objects',
+  surfaces: 'Flächen',
+  edges: 'Kanten & Linien',
+  objects: 'Objekte',
 };
 
 export interface PaletteItems {

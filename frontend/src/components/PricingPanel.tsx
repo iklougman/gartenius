@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { useEditor } from '@/editor/store';
+import { useT } from '@/i18n';
 import { compute, toPricingMeasure, type PricedObject } from '@/pricing/engine';
 
 export const fmtEuro = (cents: number) =>
@@ -11,6 +12,7 @@ export const fmtEuro = (cents: number) =>
 // server uses for quotes (shared semantics, golden-tested). Updates instantly
 // as elements are drawn or edited.
 export function PricingPanel() {
+  const t = useT();
   const scene = useEditor((s) => s.scene);
   const catalog = useEditor((s) => s.catalog);
 
@@ -34,11 +36,11 @@ export function PricingPanel() {
   return (
     <div style={{ padding: 12, borderBottom: '1px solid var(--line)' }}>
       <div className="muted" style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-        Live estimate
+        {t('pricing.title')}
       </div>
 
       {!estimate ? (
-        <p className="muted" style={{ fontSize: 12 }}>Pricing unavailable.</p>
+        <p className="muted" style={{ fontSize: 12 }}>{t('pricing.unavailable')}</p>
       ) : (
         <>
           <div style={{ fontSize: 26, fontWeight: 700, margin: '6px 0' }}>
@@ -46,7 +48,7 @@ export function PricingPanel() {
           </div>
           <div style={{ maxHeight: 180, overflowY: 'auto', fontSize: 12, display: 'grid', gap: 3 }}>
             {estimate.lines.length === 0 && (
-              <span className="muted">Draw priced elements to see the breakdown.</span>
+              <span className="muted">{t('pricing.drawToSee')}</span>
             )}
             {estimate.lines.map((l, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -59,7 +61,7 @@ export function PricingPanel() {
             ))}
           </div>
           <p className="muted" style={{ fontSize: 11, marginTop: 6, marginBottom: 0 }}>
-            Estimate · the quote total is confirmed by the server.
+            {t('pricing.estimateNote')}
           </p>
         </>
       )}

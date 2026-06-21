@@ -7,7 +7,7 @@
 import type { Basis } from '@/pricing/engine';
 import type { Category, GardenObjectType, GeometryKind } from './scene';
 
-export type ToolKind = 'select' | 'pan' | 'draw-polygon' | 'draw-line' | 'place-point' | 'drop';
+export type ToolKind = 'select' | 'pan' | 'draw-polygon' | 'draw-line' | 'place-point' | 'drop' | 'draw-boundary';
 
 export interface TypeMeta {
   type: GardenObjectType;
@@ -45,53 +45,56 @@ const m = (t: TypeMeta): [GardenObjectType, TypeMeta] => [t.type, t];
 
 export const TYPES: Record<GardenObjectType, TypeMeta> = Object.fromEntries([
   // ── ground (polygon zones, €/m²) ──
-  m({ type: 'grass', category: 'ground', label: 'Grass', emoji: '🌱', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.04, materialKey: 'grass' }),
-  m({ type: 'soil', category: 'ground', label: 'Soil', emoji: '🟫', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.04, materialKey: 'soil' }),
-  m({ type: 'gravel', category: 'ground', label: 'Gravel', emoji: '🪨', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.06, materialKey: 'gravel' }),
-  m({ type: 'concrete', category: 'ground', label: 'Concrete', emoji: '⬜', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.08, materialKey: 'concrete' }),
-  m({ type: 'wood_decking', category: 'ground', label: 'Wood decking', emoji: '🪵', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.12, materialKey: 'wood' }),
-  m({ type: 'water', category: 'ground', label: 'Water', emoji: '💧', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.4, materialKey: 'water' }),
+  m({ type: 'grass', category: 'ground', label: 'Rasen', emoji: '🌱', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.04, materialKey: 'grass' }),
+  m({ type: 'soil', category: 'ground', label: 'Mutterboden', emoji: '🟫', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.04, materialKey: 'soil' }),
+  m({ type: 'gravel', category: 'ground', label: 'Kies', emoji: '🪨', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.06, materialKey: 'gravel' }),
+  m({ type: 'concrete', category: 'ground', label: 'Beton', emoji: '⬜', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.08, materialKey: 'concrete' }),
+  m({ type: 'wood_decking', category: 'ground', label: 'Holzdeck', emoji: '🪵', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.12, materialKey: 'wood' }),
+  m({ type: 'water', category: 'ground', label: 'Wasser', emoji: '💧', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.4, materialKey: 'water' }),
 
   // ── structure (footprint blocks, fixed €/block) ──
-  m({ type: 'shed', category: 'structure', label: 'Shed', emoji: '🏚️', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 2.2, form: 'building', footprintWMm: 2000, footprintDMm: 1500, materialKey: 'wood', roofKey: 'roof' }),
-  m({ type: 'garden_house', category: 'structure', label: 'Garden house', emoji: '🏡', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 2.6, form: 'building', footprintWMm: 3000, footprintDMm: 2500, materialKey: 'brick', roofKey: 'slate' }),
-  m({ type: 'carport_single', category: 'structure', label: 'Carport (single)', emoji: '🚗', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 2.4, form: 'pergola', footprintWMm: 3000, footprintDMm: 5000, materialKey: 'steel' }),
-  m({ type: 'carport_double', category: 'structure', label: 'Carport (double)', emoji: '🚙', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 2.4, form: 'pergola', footprintWMm: 5500, footprintDMm: 5000, materialKey: 'steel' }),
-  m({ type: 'outdoor_living', category: 'structure', label: 'Outdoor living', emoji: '🛋️', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.12, form: 'platform', footprintWMm: 3500, footprintDMm: 3000, materialKey: 'wood' }),
-  m({ type: 'grill_station', category: 'structure', label: 'Grill station', emoji: '🔥', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.9, form: 'platform', footprintWMm: 1500, footprintDMm: 700, materialKey: 'stone' }),
-  m({ type: 'outdoor_kitchen', category: 'structure', label: 'Outdoor kitchen', emoji: '🍳', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.95, form: 'platform', footprintWMm: 2500, footprintDMm: 700, materialKey: 'stone' }),
-  m({ type: 'dining_area', category: 'structure', label: 'Dining area', emoji: '🍽️', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.1, form: 'platform', footprintWMm: 3000, footprintDMm: 2500, materialKey: 'wood' }),
+  m({ type: 'shed', category: 'structure', label: 'Geräteschuppen', emoji: '🏚️', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 2.2, form: 'building', footprintWMm: 2000, footprintDMm: 1500, materialKey: 'wood', roofKey: 'roof' }),
+  m({ type: 'garden_house', category: 'structure', label: 'Gartenhaus', emoji: '🏡', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 2.6, form: 'building', footprintWMm: 3000, footprintDMm: 2500, materialKey: 'brick', roofKey: 'slate' }),
+  m({ type: 'carport_single', category: 'structure', label: 'Carport (einzeln)', emoji: '🚗', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 2.4, form: 'pergola', footprintWMm: 3000, footprintDMm: 5000, materialKey: 'steel' }),
+  m({ type: 'carport_double', category: 'structure', label: 'Carport (doppelt)', emoji: '🚙', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 2.4, form: 'pergola', footprintWMm: 5500, footprintDMm: 5000, materialKey: 'steel' }),
+  m({ type: 'outdoor_living', category: 'structure', label: 'Lounge-Bereich', emoji: '🛋️', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.12, form: 'platform', footprintWMm: 3500, footprintDMm: 3000, materialKey: 'wood' }),
+  m({ type: 'grill_station', category: 'structure', label: 'Grillstation', emoji: '🔥', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.9, form: 'platform', footprintWMm: 1500, footprintDMm: 700, materialKey: 'stone' }),
+  m({ type: 'outdoor_kitchen', category: 'structure', label: 'Außenküche', emoji: '🍳', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.95, form: 'platform', footprintWMm: 2500, footprintDMm: 700, materialKey: 'stone' }),
+  m({ type: 'dining_area', category: 'structure', label: 'Essbereich', emoji: '🍽️', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.1, form: 'platform', footprintWMm: 3000, footprintDMm: 2500, materialKey: 'wood' }),
   m({ type: 'pergola', category: 'structure', label: 'Pergola', emoji: '⛱️', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 2.3, form: 'pergola', footprintWMm: 3500, footprintDMm: 3000, materialKey: 'wood' }),
-  m({ type: 'storage_utility', category: 'structure', label: 'Storage / utility', emoji: '📦', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 2.2, form: 'building', footprintWMm: 2000, footprintDMm: 1500, materialKey: 'wood', roofKey: 'roof' }),
-  m({ type: 'toolbox_area', category: 'structure', label: 'Tool box area', emoji: '🧰', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.8, form: 'platform', footprintWMm: 1000, footprintDMm: 600, materialKey: 'wood' }),
-  m({ type: 'compost_area', category: 'structure', label: 'Compost area', emoji: '♻️', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.8, form: 'platform', footprintWMm: 1200, footprintDMm: 800, materialKey: 'wood' }),
+  m({ type: 'storage_utility', category: 'structure', label: 'Lager / Technik', emoji: '📦', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 2.2, form: 'building', footprintWMm: 2000, footprintDMm: 1500, materialKey: 'wood', roofKey: 'roof' }),
+  m({ type: 'toolbox_area', category: 'structure', label: 'Geräteecke', emoji: '🧰', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.8, form: 'platform', footprintWMm: 1000, footprintDMm: 600, materialKey: 'wood' }),
+  m({ type: 'compost_area', category: 'structure', label: 'Kompost', emoji: '♻️', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.8, form: 'platform', footprintWMm: 1200, footprintDMm: 800, materialKey: 'wood' }),
   m({ type: 'pool', category: 'structure', label: 'Pool', emoji: '🏊', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'fixed', height: 0.8, footprintWMm: 4000, footprintDMm: 2500, materialKey: 'tile', color: '#3f9fd0' }),
 
   // ── functional (lines / framed zones, €/m) ──
-  m({ type: 'path_tile', category: 'functional', label: 'Path', emoji: '🛤️', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 0.05, widthMm: 800 }),
-  m({ type: 'driveway_tile', category: 'functional', label: 'Driveway', emoji: '🛣️', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 0.06, widthMm: 3000 }),
-  m({ type: 'fence_panel', category: 'functional', label: 'Fence', emoji: '🚧', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.2 }),
-  m({ type: 'gate_panel', category: 'functional', label: 'Gate', emoji: '🚪', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.4, maxVertices: 2 }),
-  m({ type: 'hedge_block', category: 'functional', label: 'Hedge', emoji: '🌳', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.0 }),
-  m({ type: 'raised_garden_bed', category: 'functional', label: 'Raised bed', emoji: '🪴', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'perimeter', height: 0.4 }),
+  m({ type: 'path_tile', category: 'functional', label: 'Weg', emoji: '🛤️', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 0.05, widthMm: 800 }),
+  m({ type: 'driveway_tile', category: 'functional', label: 'Einfahrt', emoji: '🛣️', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 0.06, widthMm: 3000 }),
+  m({ type: 'fence_panel', category: 'functional', label: 'Zaun', emoji: '🚧', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.2 }),
+  m({ type: 'gate_panel', category: 'functional', label: 'Tor', emoji: '🚪', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.4, maxVertices: 2 }),
+  m({ type: 'hedge_block', category: 'functional', label: 'Hecke', emoji: '🌳', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.0 }),
+  m({ type: 'raised_garden_bed', category: 'functional', label: 'Hochbeet', emoji: '🪴', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'perimeter', height: 0.4 }),
 
   // ── plant (soft-fill zones, €/m²) ──
-  m({ type: 'grass_low', category: 'plant', label: 'Grass (low)', emoji: '🌿', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.05, materialKey: 'grass' }),
-  m({ type: 'grass_high', category: 'plant', label: 'Grass (high)', emoji: '🌾', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.12, materialKey: 'grass' }),
-  m({ type: 'flower_bed', category: 'plant', label: 'Flower bed', emoji: '🌸', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.25, materialKey: 'flowerbed' }),
-  m({ type: 'shrub_area', category: 'plant', label: 'Shrub area', emoji: '🍃', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.6, materialKey: 'shrub' }),
-  m({ type: 'wild_meadow', category: 'plant', label: 'Wild meadow', emoji: '🌼', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.45, materialKey: 'meadow' }),
+  m({ type: 'grass_low', category: 'plant', label: 'Rasen (kurz)', emoji: '🌿', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.05, materialKey: 'grass' }),
+  m({ type: 'grass_high', category: 'plant', label: 'Rasen (hoch)', emoji: '🌾', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.12, materialKey: 'grass' }),
+  m({ type: 'flower_bed', category: 'plant', label: 'Blumenbeet', emoji: '🌸', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.25, materialKey: 'flowerbed' }),
+  m({ type: 'shrub_area', category: 'plant', label: 'Sträucher', emoji: '🍃', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.6, materialKey: 'shrub' }),
+  m({ type: 'wild_meadow', category: 'plant', label: 'Wildwiese', emoji: '🌼', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.45, materialKey: 'meadow' }),
+  // Point-placed planting props (recognizable 3D plants, not zones).
+  m({ type: 'tree', category: 'plant', label: 'Baum', emoji: '🌳', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 4.0, color: '#3f7a37' }),
+  m({ type: 'bush', category: 'plant', label: 'Strauch', emoji: '🌿', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 0.8, color: '#436038' }),
 
   // ── marker (points) ──
-  m({ type: 'light_point', category: 'marker', label: 'Light point', emoji: '💡', tool: 'place-point', geometryKind: 'point', basis: 'unit', height: 0.8 }),
-  m({ type: 'grill_position', category: 'marker', label: 'Grill position', emoji: '🍖', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 0.1 }),
-  m({ type: 'car_position', category: 'marker', label: 'Car position', emoji: '🅿️', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 0.05 }),
+  m({ type: 'light_point', category: 'marker', label: 'Leuchte', emoji: '💡', tool: 'place-point', geometryKind: 'point', basis: 'unit', height: 0.8 }),
+  m({ type: 'grill_position', category: 'marker', label: 'Grillplatz', emoji: '🍖', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 0.1 }),
+  m({ type: 'car_position', category: 'marker', label: 'Stellplatz', emoji: '🅿️', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 0.05 }),
 
   // ── decoration (presentational props, points, never priced) ──
-  m({ type: 'air_pool', category: 'decoration', label: 'Air pool', emoji: '🛟', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 0.6, color: '#3f9fd0' }),
-  m({ type: 'kids_slide', category: 'decoration', label: 'Kids slide', emoji: '🛝', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 1.2, color: '#e0b34f' }),
+  m({ type: 'air_pool', category: 'decoration', label: 'Aufstellpool', emoji: '🛟', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 0.6, color: '#3f9fd0' }),
+  m({ type: 'kids_slide', category: 'decoration', label: 'Kinderrutsche', emoji: '🛝', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 1.2, color: '#e0b34f' }),
   // Flowers are a planting prop (point-placed cluster).
-  m({ type: 'flower', category: 'plant', label: 'Flowers', emoji: '🌷', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 0.4, color: '#d46a8a' }),
+  m({ type: 'flower', category: 'plant', label: 'Blumen', emoji: '🌷', tool: 'place-point', geometryKind: 'point', basis: 'none', height: 0.4, color: '#d46a8a' }),
 ]) as Record<GardenObjectType, TypeMeta>;
 
 export interface CategoryMeta {
@@ -101,12 +104,12 @@ export interface CategoryMeta {
 }
 
 export const CATEGORIES: CategoryMeta[] = [
-  { category: 'ground', label: 'Ground', hint: 'Paint the surface' },
-  { category: 'structure', label: 'Structures', hint: 'Drop big blocks' },
-  { category: 'functional', label: 'Functional', hint: 'Draw paths, fences, beds' },
-  { category: 'plant', label: 'Plants', hint: 'Green fill zones' },
-  { category: 'decoration', label: 'Decorations', hint: 'Decorative props — not costed' },
-  { category: 'marker', label: 'Markers', hint: 'Optional positions' },
+  { category: 'ground', label: 'Boden', hint: 'Fläche anlegen' },
+  { category: 'structure', label: 'Bauwerke', hint: 'Bauwerke setzen' },
+  { category: 'functional', label: 'Funktional', hint: 'Wege, Zäune, Beete zeichnen' },
+  { category: 'plant', label: 'Pflanzen', hint: 'Grünflächen füllen' },
+  { category: 'decoration', label: 'Dekoration', hint: 'Deko — ohne Kosten' },
+  { category: 'marker', label: 'Markierungen', hint: 'Optionale Positionen' },
 ];
 
 // ── runtime registry (DB-driven) ─────────────────────────────────────────────
@@ -123,7 +126,10 @@ export function setRuntimeTypes(types: TypeMeta[] | undefined): void {
     runtime = null;
     return;
   }
-  const reg: Record<string, TypeMeta> = {};
+  // Seed from the static catalog so built-in types (e.g. tree/bush) stay
+  // available even when the DB bundle ships only a subset; DB entries
+  // override/extend their static counterparts.
+  const reg: Record<string, TypeMeta> = { ...TYPES };
   for (const t of types) reg[t.type] = { ...TYPES[t.type], ...t };
   runtime = reg;
 }

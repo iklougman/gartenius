@@ -1,0 +1,32 @@
+# Gartenius
+
+> Gartenius ist ein Online-Gartenplaner: Nutzer gestalten ihren Garten in 3D im
+> Browser, erhalten zentimetergenaue Maße und Mengen, eine Live-Preisschätzung
+> und ein sofortiges Angebot.
+
+## Über
+
+- Produkt: Web-App zur Gartenplanung (Self-Service, IKEA-Küchenplaner-Prinzip für Gärten).
+- Sprache: Deutsch. Domain: gartenius.de.
+- Plattform: läuft komplett im Browser, keine Installation nötig.
+
+## Funktionen
+
+- 3D-Planung von Rasen, Terrasse, Wegen, Beeten, Zäunen und Strukturen.
+- Exakte Berechnung von Flächen, Längen und Mengen (in Millimeter-Genauigkeit).
+- Live-Preiskalkulation auf Basis von Material- und Arbeitspreisen.
+- Erstellung eines nachvollziehbaren Angebots aus dem Entwurf.
+- Materialpalette mit realistischer Vorschau.
+
+## Konto & Anmeldung
+
+- Registrierung kostenlos mit E-Mail/Passwort oder Google.
+- Funktionen: Anmeldung (/login), Registrierung (/register), Passwort
+  zurücksetzen (/reset-password), E-Mail-Bestätigung (/verify-email).
+
+## Wichtige Seiten
+
+- Startseite/Landing: /
+- Anmeldung: /login
+- Registrierung: /register
+- Planer (nach Anmeldung): /app und /editor/{projektId}

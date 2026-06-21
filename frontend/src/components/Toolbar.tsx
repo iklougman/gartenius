@@ -2,19 +2,16 @@
 
 import { useEditor } from '@/editor/store';
 import { metaFor } from '@/editor/catalog';
+import { useT } from '@/i18n';
 import { GroupsMenu } from './GroupsMenu';
 
-const STATUS_LABEL: Record<string, string> = {
-  idle: 'Ready',
-  saving: 'Saving…',
-  saved: 'All changes saved',
-  offline: 'Reconnecting…',
-  conflict: 'Reloaded (was edited elsewhere)',
-};
-
 export function Toolbar() {
+  const t = useT();
   const tool = useEditor((s) => s.tool);
   const setTool = useEditor((s) => s.setTool);
+  const setNewGardenOpen = useEditor((s) => s.setNewGardenOpen);
+  const view2d = useEditor((s) => s.view2d);
+  const setView2d = useEditor((s) => s.setView2d);
   const undo = useEditor((s) => s.undo);
   const redo = useEditor((s) => s.redo);
   const fit = useEditor((s) => s.fitToSite);
@@ -31,10 +28,10 @@ export function Toolbar() {
   const drawing = tool.objectType ? metaFor(tool.objectType) : null;
   const hint =
     tool.kind === 'drop' || tool.kind === 'place-point'
-      ? 'Click to place'
+      ? t('toolbar.hintPlace')
       : tool.kind === 'draw-line'
-        ? (drawing?.maxVertices === 2 ? 'Click two points' : 'Click points, double-click to finish')
-        : 'Click corners, double-click to finish';
+        ? (drawing?.maxVertices === 2 ? t('toolbar.hintTwoPoints') : t('toolbar.hintLine'))
+        : t('toolbar.hintPolygon');
 
   return (
     <div
@@ -49,26 +46,35 @@ export function Toolbar() {
     >
       <strong style={{ marginRight: 8 }}>🌿 Gartenius<span className="muted" style={{ fontWeight: 400 }}>.de</span></strong>
 
-      <button className={tool.kind === 'select' ? 'active' : ''} onClick={() => setTool({ kind: 'select' })} title="Select (V)">
-        ⤢ Select
-      </button>
-      <button className={tool.kind === 'pan' ? 'active' : ''} onClick={() => setTool({ kind: 'pan' })} title="Pan">
-        ✋ Pan
+      <button className="primary" onClick={() => setNewGardenOpen(true)} title={t('toolbar.newTitle')}>
+        {t('toolbar.new')}
       </button>
 
       <div style={{ width: 1, height: 22, background: 'var(--line)', margin: '0 4px' }} />
 
-      <button onClick={undo} title="Undo (Cmd/Ctrl+Z)">↶</button>
-      <button onClick={redo} title="Redo (Cmd/Ctrl+Shift+Z)">↷</button>
-      <button onClick={fit} title="Fit to site">⊡ Fit</button>
+      <button className={tool.kind === 'select' ? 'active' : ''} onClick={() => setTool({ kind: 'select' })} title={t('toolbar.selectTitle')}>
+        {t('toolbar.select')}
+      </button>
+      <button className={tool.kind === 'pan' ? 'active' : ''} onClick={() => setTool({ kind: 'pan' })} title={t('toolbar.panTitle')}>
+        {t('toolbar.pan')}
+      </button>
+      <button className={view2d ? 'active' : ''} onClick={() => setView2d(!view2d)} title={t('toolbar.viewToggleTitle')}>
+        {view2d ? t('toolbar.view2d') : t('toolbar.view3d')}
+      </button>
 
       <div style={{ width: 1, height: 22, background: 'var(--line)', margin: '0 4px' }} />
 
-      <button onClick={groupSelection} disabled={!canGroup} title="Group selection (Cmd/Ctrl+G)">
-        ⊞ Group
+      <button onClick={undo} title={t('toolbar.undoTitle')}>↶</button>
+      <button onClick={redo} title={t('toolbar.redoTitle')}>↷</button>
+      <button onClick={fit} title={t('toolbar.fitTitle')}>{t('toolbar.fit')}</button>
+
+      <div style={{ width: 1, height: 22, background: 'var(--line)', margin: '0 4px' }} />
+
+      <button onClick={groupSelection} disabled={!canGroup} title={t('toolbar.groupTitle')}>
+        {t('toolbar.group')}
       </button>
-      <button onClick={ungroupSelection} disabled={!canUngroup} title="Ungroup (Cmd/Ctrl+Shift+G)">
-        ⊟ Ungroup
+      <button onClick={ungroupSelection} disabled={!canUngroup} title={t('toolbar.ungroupTitle')}>
+        {t('toolbar.ungroup')}
       </button>
       <GroupsMenu />
 
@@ -77,7 +83,18 @@ export function Toolbar() {
           {drawing.emoji} {drawing.label}: {hint}
           {draft && draft.length > 0 && (
             <button className="primary" style={{ marginLeft: 8 }} onClick={draftFinish}>
-              Finish ⏎
+              {t('toolbar.finish')}
+            </button>
+          )}
+        </span>
+      )}
+
+      {tool.kind === 'draw-boundary' && (
+        <span style={{ marginLeft: 8, fontSize: 12 }} className="muted">
+          {t('toolbar.boundaryHint')}
+          {draft && draft.length >= 3 && (
+            <button className="primary" style={{ marginLeft: 8 }} onClick={draftFinish}>
+              {t('toolbar.finish')}
             </button>
           )}
         </span>
@@ -86,7 +103,7 @@ export function Toolbar() {
       <div style={{ flex: 1 }} />
 
       <span className="muted" style={{ fontSize: 12 }}>
-        v{scene.version} · {STATUS_LABEL[status] ?? status}
+        v{scene.version} · {t(`toolbar.status.${status}`)}
       </span>
     </div>
   );

@@ -17,12 +17,15 @@ CREATE EXTENSION IF NOT EXISTS "citext";
 -- Identity
 -- ─────────────────────────────────────────────────────────────────────────────
 CREATE TABLE users (
-  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  email       CITEXT UNIQUE NOT NULL,
-  role        TEXT NOT NULL DEFAULT 'customer'
-                CHECK (role IN ('customer','admin','contractor')),
-  region_code TEXT,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email        CITEXT UNIQUE NOT NULL,
+  -- Firebase UID (sub of the verified ID token). Null for seeded users until a
+  -- Firebase login links them by email; set on first login otherwise.
+  firebase_uid TEXT UNIQUE,
+  role         TEXT NOT NULL DEFAULT 'customer'
+                 CHECK (role IN ('customer','admin','contractor')),
+  region_code  TEXT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- ─────────────────────────────────────────────────────────────────────────────

@@ -1,11 +1,13 @@
 'use client';
 
 import { useEditor } from '@/editor/store';
+import { useT } from '@/i18n';
 import { fmtEuro } from './PricingPanel';
 
 // Freezes the project into a server-authoritative quote (pinned catalog version,
 // persisted line items) — the "submit for execution" step.
 export function QuotePanel() {
+  const t = useT();
   const quote = useEditor((s) => s.quote);
   const quoting = useEditor((s) => s.quoting);
   const generateQuote = useEditor((s) => s.generateQuote);
@@ -19,13 +21,13 @@ export function QuotePanel() {
         disabled={quoting || !catalog}
         onClick={() => void generateQuote()}
       >
-        {quoting ? 'Generating…' : '📄 Generate quotation'}
+        {quoting ? t('quote.generating') : t('quote.generate')}
       </button>
 
       {quote && (
         <div style={{ marginTop: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <strong>Quote</strong>
+            <strong>{t('quote.quote')}</strong>
             <span className="muted" style={{ fontSize: 11 }}>
               v{quote.atSeq} · catalog {quote.catalogVersion}
             </span>
@@ -42,7 +44,7 @@ export function QuotePanel() {
             ))}
           </div>
           <button style={{ width: '100%', marginTop: 8 }} onClick={() => window.print()}>
-            🖨️ Print / export
+            {t('quote.print')}
           </button>
         </div>
       )}

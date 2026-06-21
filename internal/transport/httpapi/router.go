@@ -6,12 +6,19 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/lawn-rider/backend/internal/platform/auth"
 )
 
+// Authenticator guards the API: its Middleware authenticates each request and
+// attaches the caller's auth.Principal to the context. Both the HS256
+// *auth.Verifier (dev/tests) and the Firebase authenticator (production)
+// satisfy it, so the router is agnostic to the identity provider.
+type Authenticator interface {
+	Middleware(next http.Handler) http.Handler
+}
+
 // NewRouter wires the OpenAPI operations to the handler, under /v1.
-// `verifier` authenticates every route except health.
-func NewRouter(h *Handler, verifier *auth.Verifier) http.Handler {
+// `authn` authenticates every route except health.
+func NewRouter(h *Handler, authn Authenticator) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
@@ -25,7 +32,7 @@ func NewRouter(h *Handler, verifier *auth.Verifier) http.Handler {
 	})
 
 	r.Route("/v1", func(r chi.Router) {
-		r.Use(verifier.Middleware)
+		r.Use(authn.Middleware)
 
 		// Request/response REST endpoints get a request timeout.
 		r.Group(func(r chi.Router) {

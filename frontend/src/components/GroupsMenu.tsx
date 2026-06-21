@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '@/editor/store';
+import { useT } from '@/i18n';
 
 // Top-bar dropdown listing the scene's groups. Clicking a row selects all of
 // that group's members on the canvas. Creation/ungroup live on the toolbar
 // buttons next to it (⌘/Ctrl+G, ⌘/Ctrl+Shift+G).
 export function GroupsMenu() {
+  const t = useT();
   const groups = useEditor((s) => s.scene.groups);
   const selection = useEditor((s) => s.scene.selection);
   const selectGroup = useEditor((s) => s.selectGroup);
@@ -38,9 +40,9 @@ export function GroupsMenu() {
       <button
         className={open ? 'active' : ''}
         onClick={() => setOpen((o) => !o)}
-        title="Groups"
+        title={t('groups.title')}
       >
-        ⊞ Groups{list.length ? ` (${list.length})` : ''} ▾
+        ⊞ {t('groups.title')}{list.length ? ` (${list.length})` : ''} ▾
       </button>
 
       {open && (
@@ -61,14 +63,15 @@ export function GroupsMenu() {
         >
           {list.length === 0 ? (
             <div className="muted" style={{ padding: '10px 12px', fontSize: 12 }}>
-              No groups yet — select 2+ elements and press ⌘G
+              {t('groups.none')}
             </div>
           ) : (
             list.map((g) => (
               <GroupRow
                 key={g.id}
-                name={g.name ?? 'Group'}
+                name={g.name ?? t('groups.defaultName')}
                 count={g.members.length}
+                t={t}
                 active={isActive(g.members)}
                 onClick={() => {
                   selectGroup(g.id);
@@ -87,11 +90,13 @@ function GroupRow({
   name,
   count,
   active,
+  t,
   onClick,
 }: {
   name: string;
   count: number;
   active: boolean;
+  t: (k: string, p?: Record<string, string | number>) => string;
   onClick: () => void;
 }) {
   const [hover, setHover] = useState(false);
@@ -126,7 +131,7 @@ function GroupRow({
         className={active ? '' : 'muted'}
         style={{ fontSize: 11, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}
       >
-        {count} item{count === 1 ? '' : 's'}
+        {count === 1 ? t('groups.item', { n: count }) : t('groups.items', { n: count })}
       </span>
     </button>
   );

@@ -43,3 +43,30 @@ button.primary:hover { background: var(--accent); }
 
 .muted { color: var(--muted); }
 .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+/* ── Light theme (marketing + auth pages) ─────────────────────────────────────
+   Scoped: redefines the same tokens to light values on a wrapper, so the dark
+   editor (which relies on :root) is untouched. */
+.theme-light {
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --panel-2: #f2f7f0;
+  --line: #e3ebe2;
+  --text: #16241c;
+  --muted: #5c6b60;
+  --accent: #2e9e5b;     /* accessible green for text/links on white */
+  --accent-d: #25864c;
+  --accent-soft: #5ec27a; /* brand green for fills/illustration */
+  color: var(--text);
+  background: var(--bg);
+}
+.theme-light a { color: var(--accent); }
+.theme-light button:hover { background: #e9f2e7; }
+
+/* Soft brand gradient backdrop used by marketing/auth shells. */
+.brand-surface {
+  background:
+    radial-gradient(1200px 480px at 70% -10%, rgba(94, 194, 122, 0.18), transparent 60%),
+    radial-gradient(900px 420px at -10% 10%, rgba(94, 194, 122, 0.10), transparent 55%),
+    var(--bg);
+}

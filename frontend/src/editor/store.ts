@@ -26,11 +26,21 @@ import {
   setSelection,
   setAttributes,
   setDefaultAttributes,
+  setLocked,
+  setZIndex,
+  addLayer,
+  updateLayer,
+  reparentLayer,
+  setSite,
   translateGeometry,
   rotateGeometry,
   updateGeometry,
   defaultLayerId,
+  rawBounds,
+  rectRing,
+  centroidOf,
   samePoint,
+  uuid,
 } from './factory';
 import { coincidentVertices } from './edit/weld';
 import { placementAt } from './edit/surfaceProbe';
@@ -59,6 +69,12 @@ export interface EditorState {
   error: string | null;
   camera: Camera;
   viewport: { w: number; h: number };
+  /** Top-down orthographic ("2D plan") view vs. perspective 3D. View-only pref. */
+  view2d: boolean;
+  /** Sun time-of-day (decimal hours, ~5–21) driving light + shadows. View pref. */
+  sunHour: number;
+  /** Whether the "Create new garden" dialog is open. View-only. */
+  newGardenOpen: boolean;
   tool: ToolState;
   /** In-progress polygon/line vertices, in world mm. */
   draft: Point[] | null;
@@ -80,16 +96,30 @@ export interface EditorState {
   // non-reactive internals
   _history: History | null;
   _autosave: Autosave | null;
+  /** Active drei OrbitControls instance (set by Scene), for imperative nav. */
+  _controls: { object: unknown; target: unknown; update: () => void } | null;
 
   // lifecycle
   load: (projectId: string) => Promise<void>;
   setViewport: (w: number, h: number) => void;
   fitToSite: () => void;
 
+  // view
+  setView2d: (v: boolean) => void;
+  setSunHour: (h: number) => void;
+  setControls: (c: EditorState['_controls']) => void;
+
   // camera
   setCamera: (c: Camera) => void;
   panBy: (dx: number, dy: number) => void;
   zoomAt: (sx: number, sy: number, factor: number) => void;
+
+  // site boundary
+  setSiteBoundary: (ring: Point[]) => void;
+  setSitePlotSize: (wMm: number, hMm: number) => void;
+  /** Create a fresh garden: plot boundary + (optionally) a grass lawn filling it. */
+  createGarden: (wMm: number, hMm: number, withGrass: boolean) => void;
+  setNewGardenOpen: (open: boolean) => void;
 
   // tool
   setTool: (t: ToolState) => void;
@@ -105,7 +135,24 @@ export interface EditorState {
 
   // selection
   select: (ids: string[]) => void;
+  selectAll: () => void;
   deleteSelection: () => void;
+  duplicateSelection: (offsetMm?: number) => void;
+  copySelection: () => void;
+  pasteClipboard: (offsetMm?: number) => void;
+
+  // object ops
+  setLocked: (ids: string[], locked: boolean) => void;
+  bringToFront: () => void;
+  sendToBack: () => void;
+  rotateSelection: (deg: number) => void;
+
+  // layers
+  addLayer: (name?: string) => void;
+  setLayerVisible: (layerId: string, visible: boolean) => void;
+  setLayerLocked: (layerId: string, locked: boolean) => void;
+  renameLayer: (layerId: string, name: string) => void;
+  moveSelectionToLayer: (layerId: string) => void;
 
   // groups
   groupSelection: () => void;
@@ -154,6 +201,9 @@ export const useEditor = create<EditorState>((set, get) => ({
   error: null,
   camera: { scale: 0.05, tx: 0, ty: 0 },
   viewport: { w: 800, h: 600 },
+  view2d: false,
+  sunHour: 13,
+  newGardenOpen: false,
   tool: { kind: 'select' },
   draft: null,
   hoverSnap: null,
@@ -167,6 +217,12 @@ export const useEditor = create<EditorState>((set, get) => ({
   quoting: false,
   _history: null,
   _autosave: null,
+  _controls: null,
+
+  setView2d: (v) => set({ view2d: v }),
+  setSunHour: (h) => set({ sunHour: Math.max(5, Math.min(21, h)) }),
+  setNewGardenOpen: (open) => set({ newGardenOpen: open }),
+  setControls: (c) => set({ _controls: c }),
 
   load: async (projectId) => {
     try {
@@ -187,7 +243,15 @@ export const useEditor = create<EditorState>((set, get) => ({
         onConflict: () => void get().load(projectId), // simple reconcile: reload
       });
 
-      set({ scene, loaded: true, error: null, _history: history, _autosave: autosave });
+      set({
+        scene,
+        loaded: true,
+        error: null,
+        _history: history,
+        _autosave: autosave,
+        // First-run onboarding: a project with no plot yet opens the create dialog.
+        newGardenOpen: scene.site.boundary.ring.length < 3,
+      });
       get().fitToSite();
       void get().loadCatalog(scene.region);
     } catch (e) {
@@ -214,6 +278,43 @@ export const useEditor = create<EditorState>((set, get) => ({
   setCamera: (c) => set({ camera: c }),
   panBy: (dx, dy) => set((st) => ({ camera: camPanBy(st.camera, dx, dy) })),
   zoomAt: (sx, sy, factor) => set((st) => ({ camera: camZoomAt(st.camera, sx, sy, factor) })),
+
+  setSiteBoundary: (ring) => {
+    if (ring.length < 3) return;
+    get().dispatch(setSite({ kind: 'polygon', ring: ring.map((p) => ({ x: mm(p.x), y: mm(p.y) })) }));
+    get().fitToSite();
+  },
+  setSitePlotSize: (wMm, hMm) => {
+    const w = Math.max(1, Math.round(wMm));
+    const h = Math.max(1, Math.round(hMm));
+    const cur = get().scene.site.boundary.ring;
+    const b = cur.length ? rawBounds({ kind: 'polygon', ring: cur }) : { minX: 0, minY: 0 };
+    const ring = rectRing(w, h, b.minX, b.minY);
+    get().dispatch(setSite({ kind: 'polygon', ring }));
+    get().fitToSite();
+  },
+
+  createGarden: (wMm, hMm, withGrass) => {
+    // Anchor the plot at the world origin (matches the seeded gardens).
+    const ring = rectRing(wMm, hMm);
+    const children: Command[] = [setSite({ kind: 'polygon', ring })];
+    if (withGrass) {
+      const { scene } = get();
+      const grass = makeObject(
+        'grass',
+        undefined,
+        { kind: 'polygon', ring: ring.map((p) => ({ ...p })) },
+        defaultLayerId(scene),
+        scene.defaultAttributes,
+        topZ(scene) + 1,
+      );
+      children.push(createObject(grass));
+      children.push(setSelection([grass.id]));
+    }
+    get().dispatch({ id: crypto.randomUUID(), type: 'compound', label: 'Create garden', children });
+    set({ newGardenOpen: false });
+    get().fitToSite();
+  },
 
   setTool: (t) => set({ tool: t, draft: null, ghostDeg: 0 }),
   rotateGhost: (deltaDeg) => set((st) => ({ ghostDeg: st.ghostDeg + deltaDeg })),
@@ -242,6 +343,39 @@ export const useEditor = create<EditorState>((set, get) => ({
     get().dispatch(setSelection(ids));
   },
 
+  selectAll: () => get().select(get().scene.order.filter((id) => get().scene.objects[id])),
+
+  duplicateSelection: (offsetMm = 300) => {
+    const { scene } = get();
+    const objs = scene.selection
+      .map((id) => scene.objects[id])
+      .filter((o): o is GardenObject => !!o);
+    if (objs.length === 0) return;
+    const base = topZ(scene);
+    const clones = objs.map((o, i) => cloneOffset(o, offsetMm, offsetMm, base + 1 + i));
+    const children: Command[] = clones.map((c) => createObject(c));
+    children.push(setSelection(clones.map((c) => c.id)));
+    get().dispatch({ id: crypto.randomUUID(), type: 'compound', label: 'Duplicate', children });
+  },
+
+  copySelection: () => {
+    const { scene } = get();
+    clipboard = scene.selection
+      .map((id) => scene.objects[id])
+      .filter((o): o is GardenObject => !!o)
+      .map((o) => JSON.parse(JSON.stringify(o)) as GardenObject);
+  },
+
+  pasteClipboard: (offsetMm = 300) => {
+    if (clipboard.length === 0) return;
+    const { scene } = get();
+    const base = topZ(scene);
+    const clones = clipboard.map((o, i) => cloneOffset(o, offsetMm, offsetMm, base + 1 + i));
+    const children: Command[] = clones.map((c) => createObject(c));
+    children.push(setSelection(clones.map((c) => c.id)));
+    get().dispatch({ id: crypto.randomUUID(), type: 'compound', label: 'Paste', children });
+  },
+
   deleteSelection: () => {
     const { scene } = get();
     const ids = scene.selection;
@@ -261,12 +395,77 @@ export const useEditor = create<EditorState>((set, get) => ({
     get().dispatch({ id: crypto.randomUUID(), type: 'compound', label: 'Delete', children });
   },
 
+  setLocked: (ids, locked) => {
+    const { scene } = get();
+    const targets = ids.filter((id) => scene.objects[id] && scene.objects[id].locked !== locked);
+    if (targets.length === 0) return;
+    const children: Command[] = targets.map((id) => setLocked(id, locked));
+    get().dispatch({ id: crypto.randomUUID(), type: 'compound', label: locked ? 'Lock' : 'Unlock', children });
+  },
+
+  bringToFront: () => {
+    const { scene } = get();
+    const sel = scene.selection.filter((id) => scene.objects[id]);
+    if (sel.length === 0) return;
+    let z = topZ(scene);
+    const children: Command[] = sel.map((id) => setZIndex(id, ++z));
+    get().dispatch({ id: crypto.randomUUID(), type: 'compound', label: 'Bring to front', children });
+  },
+
+  sendToBack: () => {
+    const { scene } = get();
+    const sel = scene.selection.filter((id) => scene.objects[id]);
+    if (sel.length === 0) return;
+    let z = 0;
+    for (const id of scene.order) z = Math.min(z, scene.objects[id]?.zIndex ?? 0);
+    const children: Command[] = sel.map((id) => setZIndex(id, --z));
+    get().dispatch({ id: crypto.randomUUID(), type: 'compound', label: 'Send to back', children });
+  },
+
+  rotateSelection: (deg) => {
+    const { scene } = get();
+    const objs = scene.selection
+      .map((id) => scene.objects[id])
+      .filter((o): o is GardenObject => !!o && !o.locked);
+    if (objs.length === 0) return;
+    const c = centroidOf(objs.map((o) => o.geometry));
+    const rad = (deg * Math.PI) / 180;
+    const originals = objs.map((o) => ({ id: o.id, geometry: o.geometry }));
+    const finals = objs.map((o) => ({ id: o.id, geometry: rotateGeometry(o.geometry, c.x, c.y, rad) }));
+    get().commitGeometry(originals, finals, `Rotate ${deg}°`);
+  },
+
+  addLayer: (name) => {
+    const { scene } = get();
+    const n = Object.keys(scene.layers).length;
+    let z = 0;
+    for (const l of Object.values(scene.layers)) z = Math.max(z, l.zIndex);
+    get().dispatch(addLayer(name ?? `Ebene ${n + 1}`, z + 1));
+  },
+  setLayerVisible: (layerId, visible) => {
+    if (get().scene.layers[layerId]) get().dispatch(updateLayer(layerId, { visible }));
+  },
+  setLayerLocked: (layerId, locked) => {
+    if (get().scene.layers[layerId]) get().dispatch(updateLayer(layerId, { locked }));
+  },
+  renameLayer: (layerId, name) => {
+    if (get().scene.layers[layerId]) get().dispatch(updateLayer(layerId, { name }));
+  },
+  moveSelectionToLayer: (layerId) => {
+    const { scene } = get();
+    if (!scene.layers[layerId]) return;
+    const ids = scene.selection.filter((id) => scene.objects[id] && scene.objects[id].layerId !== layerId);
+    if (ids.length === 0) return;
+    const children: Command[] = ids.map((id) => reparentLayer(id, layerId));
+    get().dispatch({ id: crypto.randomUUID(), type: 'compound', label: 'Move to layer', children });
+  },
+
   groupSelection: () => {
     const { scene } = get();
     const ids = scene.selection.filter((id) => scene.objects[id]);
     if (ids.length < 2) return;
     const n = Object.keys(scene.groups).length + 1;
-    get().dispatch(group(ids, `Group ${n}`));
+    get().dispatch(group(ids, `Gruppe ${n}`));
   },
 
   ungroupSelection: () => {
@@ -405,6 +604,11 @@ export const useEditor = create<EditorState>((set, get) => ({
 
   draftFinish: () => {
     const { draft, tool, scene } = get();
+    if (tool.kind === 'draw-boundary') {
+      if (draft && draft.length >= 3) get().setSiteBoundary(draft);
+      set({ draft: null, tool: { kind: 'select' } });
+      return;
+    }
     if (!draft || !tool.objectType) return get().draftCancel();
     const meta = metaFor(tool.objectType);
     const layerId = defaultLayerId(scene);
@@ -495,6 +699,21 @@ function topZ(scene: SceneState): number {
   let z = 0;
   for (const id of scene.order) z = Math.max(z, scene.objects[id]?.zIndex ?? 0);
   return z;
+}
+
+// In-memory clipboard for copy/paste across the session (not persisted).
+let clipboard: GardenObject[] = [];
+
+// A fresh object: new id, no group membership, geometry shifted by (dx,dy) mm,
+// stacked above existing objects. Measurement is recomputed on create.
+function cloneOffset(o: GardenObject, dx: number, dy: number, zIndex: number): GardenObject {
+  return {
+    ...(JSON.parse(JSON.stringify(o)) as GardenObject),
+    id: uuid(),
+    groupId: undefined,
+    geometry: translateGeometry(o.geometry, dx, dy),
+    zIndex,
+  };
 }
 
 function emptyScene(): SceneState {

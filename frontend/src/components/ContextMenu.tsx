@@ -2,15 +2,31 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEditor } from '@/editor/store';
+import { useT } from '@/i18n';
 
 // Right-click menu rendered as a DOM overlay (outside the WebGL canvas). The
 // anchor lives in the store as client (CSS px) coords; we clamp it so the menu
 // never spills off-screen, then act on the current selection.
 export function ContextMenu() {
+  const t = useT();
   const menu = useEditor((s) => s.contextMenu);
   const setMenu = useEditor((s) => s.setContextMenu);
-  const selectionCount = useEditor((s) => s.scene.selection.length);
+  const scene = useEditor((s) => s.scene);
   const deleteSelection = useEditor((s) => s.deleteSelection);
+  const duplicateSelection = useEditor((s) => s.duplicateSelection);
+  const rotateSelection = useEditor((s) => s.rotateSelection);
+  const bringToFront = useEditor((s) => s.bringToFront);
+  const sendToBack = useEditor((s) => s.sendToBack);
+  const setLocked = useEditor((s) => s.setLocked);
+  const groupSelection = useEditor((s) => s.groupSelection);
+  const ungroupSelection = useEditor((s) => s.ungroupSelection);
+
+  const selection = scene.selection;
+  const selectionCount = selection.length;
+  const objs = selection.map((id) => scene.objects[id]).filter(Boolean);
+  const allLocked = objs.length > 0 && objs.every((o) => o!.locked);
+  const canGroup = selectionCount >= 2;
+  const canUngroup = objs.some((o) => o!.groupId);
 
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
@@ -47,7 +63,11 @@ export function ContextMenu() {
 
   if (!menu) return null;
 
-  const deleteLabel = selectionCount > 1 ? `Delete ${selectionCount} elements` : 'Delete element';
+  const run = (fn: () => void) => () => {
+    fn();
+    setMenu(null);
+  };
+  const deleteLabel = selectionCount > 1 ? t('contextMenu.deleteN', { n: selectionCount }) : t('contextMenu.deleteOne');
 
   return (
     <div
@@ -59,7 +79,7 @@ export function ContextMenu() {
         left: pos.left,
         top: pos.top,
         zIndex: 1000,
-        minWidth: 168,
+        minWidth: 184,
         padding: 4,
         background: 'var(--panel)',
         border: '1px solid var(--line)',
@@ -68,18 +88,47 @@ export function ContextMenu() {
         userSelect: 'none',
       }}
     >
-      <MenuItem
-        danger
-        onClick={() => {
-          deleteSelection();
-          setMenu(null);
-        }}
-      >
-        <span aria-hidden style={{ width: 16, display: 'inline-block' }}>🗑</span>
-        {deleteLabel}
+      <MenuItem onClick={run(() => duplicateSelection())}>
+        <Icon>⧉</Icon>{t('contextMenu.duplicate')}
+      </MenuItem>
+      <MenuItem onClick={run(() => rotateSelection(90))}>
+        <Icon>↻</Icon>{t('contextMenu.rotate90')}
+      </MenuItem>
+      <Divider />
+      <MenuItem onClick={run(bringToFront)}>
+        <Icon>⤒</Icon>{t('contextMenu.bringToFront')}
+      </MenuItem>
+      <MenuItem onClick={run(sendToBack)}>
+        <Icon>⤓</Icon>{t('contextMenu.sendToBack')}
+      </MenuItem>
+      <MenuItem onClick={run(() => setLocked(selection, !allLocked))}>
+        <Icon>{allLocked ? '🔓' : '🔒'}</Icon>{allLocked ? t('contextMenu.unlock') : t('contextMenu.lock')}
+      </MenuItem>
+      <Divider />
+      {canGroup && (
+        <MenuItem onClick={run(groupSelection)}>
+          <Icon>⊞</Icon>{t('contextMenu.group')}
+        </MenuItem>
+      )}
+      {canUngroup && (
+        <MenuItem onClick={run(ungroupSelection)}>
+          <Icon>⊟</Icon>{t('contextMenu.ungroup')}
+        </MenuItem>
+      )}
+      {(canGroup || canUngroup) && <Divider />}
+      <MenuItem danger onClick={run(deleteSelection)}>
+        <Icon>🗑</Icon>{deleteLabel}
       </MenuItem>
     </div>
   );
+}
+
+function Icon({ children }: { children: React.ReactNode }) {
+  return <span aria-hidden style={{ width: 16, display: 'inline-block' }}>{children}</span>;
+}
+
+function Divider() {
+  return <div style={{ height: 1, background: 'var(--line)', margin: '4px 6px' }} />;
 }
 
 function MenuItem({

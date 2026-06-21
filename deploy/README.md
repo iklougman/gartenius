@@ -50,6 +50,28 @@ Then complete the **manual DNS step** (shown in the outputs):
    ```
 4. Open `https://your.domain/editor/60000000-0000-0000-0000-000000000001`.
 
+## Deploy from GitLab CI/CD
+
+`.gitlab-ci.yml` runs `terraform validate → plan → apply` against this same
+config, storing state in **GitLab's managed Terraform state** (so concurrent
+local + CI applies don't clobber each other — local keeps using local state;
+CI injects a `backend.tf` to switch to the HTTP backend).
+
+1. In the project, set **Settings → CI/CD → Variables**:
+   - `GOOGLE_CREDENTIALS` — the GCP service-account JSON key (File or masked
+     var). The SA needs `roles/resourcemanager.projectCreator` on the org/folder
+     and `roles/billing.user` on the billing account.
+   - `TF_VAR_billing_account_id`, `TF_VAR_org_id` (or `TF_VAR_folder_id`),
+     `TF_VAR_domain`, `TF_VAR_acme_email`, `TF_VAR_git_repo_url`.
+   - Optional overrides: `TF_VAR_git_branch`, `TF_VAR_project_id`,
+     `TF_VAR_region`, `TF_VAR_zone`, `TF_VAR_machine_type`,
+     `TF_VAR_ssh_source_cidr`.
+2. Push: every pipeline runs `validate` + `plan` (the plan is posted to the MR /
+   job as an artifact).
+3. On the **default branch**, click **▶ apply** (it's a manual job) to apply.
+
+Then complete the same **manual DNS step** as above using the job's outputs.
+
 ## Notes
 
 - **RAM is tight** (1 GB). A 4 GB swapfile is created so the Next.js build

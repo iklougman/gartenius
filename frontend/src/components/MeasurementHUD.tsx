@@ -2,12 +2,14 @@
 
 import { useEditor } from '@/editor/store';
 import { fmtArea, fmtLength, toM2 } from '@/geometry/measure';
-import { metaFor } from '@/editor/catalog';
+import { metaFor, CATEGORIES } from '@/editor/catalog';
+import { useT } from '@/i18n';
 import type { GardenObject } from '@/editor/scene';
 
 // Live measurements: the selected element's exact dimensions + ground coverage.
 // Numbers come straight from the geometry engine — exact after any transform.
 export function MeasurementHUD() {
+  const t = useT();
   const scene = useEditor((s) => s.scene);
   const selected = scene.selection
     .map((id) => scene.objects[id])
@@ -27,27 +29,27 @@ export function MeasurementHUD() {
   return (
     <div style={{ padding: 12, borderBottom: '1px solid var(--line)' }}>
       <div className="muted" style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-        Measurements
+        {t('measurements.title')}
       </div>
 
       {selected.length === 1 ? (
-        <Detail obj={selected[0]} />
+        <Detail obj={selected[0]} t={t} />
       ) : selected.length > 1 ? (
-        <p style={{ margin: '8px 0' }}>{selected.length} elements selected</p>
+        <p style={{ margin: '8px 0' }}>{t('measurements.selectedN', { n: selected.length })}</p>
       ) : (
         <p className="muted" style={{ fontSize: 12, margin: '8px 0' }}>
-          Select an element to see its dimensions.
+          {t('measurements.selectHint')}
         </p>
       )}
 
       <div style={{ marginTop: 10, fontSize: 13, display: 'grid', gap: 4 }}>
-        <Row label="Site" value={`${siteM2.toFixed(1)} m²`} />
+        <Row label={t('measurements.site')} value={`${siteM2.toFixed(1)} m²`} />
       </div>
 
       {coverage.length > 0 && (
         <div style={{ marginTop: 10 }}>
           <div className="muted" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-            Ground coverage
+            {t('measurements.groundCoverage')}
           </div>
           <div style={{ marginTop: 6, fontSize: 13, display: 'grid', gap: 4 }}>
             {coverage.map(([type, m2]) => (
@@ -64,7 +66,7 @@ export function MeasurementHUD() {
   );
 }
 
-function Detail({ obj }: { obj: GardenObject }) {
+function Detail({ obj, t }: { obj: GardenObject; t: (k: string, p?: Record<string, string | number>) => string }) {
   const meta = metaFor(obj.type);
   const g = obj.geometry;
   const m = obj.measure;
@@ -72,16 +74,17 @@ function Detail({ obj }: { obj: GardenObject }) {
   // Net (billable) area differs from the footprint when something overlaps from
   // above; surface both so the discount is visible.
   const covered = hasArea && m.netAreaMm2 < m.areaMm2;
+  const category = CATEGORIES.find((c) => c.category === obj.category)?.label ?? obj.category;
   return (
     <div style={{ margin: '8px 0', fontSize: 13, display: 'grid', gap: 4 }}>
       <div style={{ fontWeight: 600 }}>
-        {meta.emoji} {meta.label} <span className="muted" style={{ fontWeight: 400, fontSize: 11 }}>· {obj.category}</span>
+        {meta.emoji} {meta.label} <span className="muted" style={{ fontWeight: 400, fontSize: 11 }}>· {category}</span>
       </div>
-      {hasArea && <Row label={covered ? 'Billable area' : 'Area'} value={fmtArea(m.netAreaMm2)} />}
-      {covered && <Row label="Footprint" value={fmtArea(m.areaMm2)} />}
-      {g.kind === 'polygon' && <Row label="Perimeter" value={fmtLength(m.perimeterMm)} />}
-      {(g.kind === 'fence' || g.kind === 'path') && <Row label="Length" value={fmtLength(m.lengthMm)} />}
-      {g.kind === 'point' && <Row label="Type" value="marker" />}
+      {hasArea && <Row label={covered ? t('measurements.billableArea') : t('measurements.area')} value={fmtArea(m.netAreaMm2)} />}
+      {covered && <Row label={t('measurements.footprint')} value={fmtArea(m.areaMm2)} />}
+      {g.kind === 'polygon' && <Row label={t('measurements.perimeter')} value={fmtLength(m.perimeterMm)} />}
+      {(g.kind === 'fence' || g.kind === 'path') && <Row label={t('measurements.length')} value={fmtLength(m.lengthMm)} />}
+      {g.kind === 'point' && <Row label={t('measurements.type')} value={t('measurements.marker')} />}
     </div>
   );
 }

@@ -10,8 +10,15 @@ import type {
   UpdateGeometryCommand,
   SetRotationCommand,
   SetSelectionCommand,
+  SetLockedCommand,
+  SetZIndexCommand,
   SetAttributesCommand,
   SetDefaultAttributesCommand,
+  AddLayerCommand,
+  UpdateLayerCommand,
+  ReparentLayerCommand,
+  LayerPatch,
+  SetSiteCommand,
   GroupCommand,
   UngroupCommand,
 } from './commands';
@@ -20,8 +27,10 @@ import {
   GardenObjectType,
   Geometry,
   MilliDeg,
+  Mm2,
   ObjectAttributes,
   Point,
+  PolygonGeometry,
   SceneState,
   mm,
 } from './scene';
@@ -110,6 +119,54 @@ export const setSelection = (selection: string[]): SetSelectionCommand => ({
   type: 'set_selection',
   label: 'Select',
   selection,
+});
+
+export const setLocked = (objectId: string, locked: boolean): SetLockedCommand => ({
+  id: uuid(),
+  type: 'set_locked',
+  label: locked ? 'Lock' : 'Unlock',
+  objectId,
+  locked,
+});
+
+export const setZIndex = (objectId: string, zIndex: number): SetZIndexCommand => ({
+  id: uuid(),
+  type: 'set_zindex',
+  label: 'Reorder',
+  objectId,
+  zIndex,
+});
+
+export const addLayer = (name: string, zIndex: number): AddLayerCommand => ({
+  id: uuid(),
+  type: 'add_layer',
+  label: 'Add layer',
+  layer: { id: uuid(), name, zIndex, visible: true, locked: false },
+});
+
+export const updateLayer = (layerId: string, patch: LayerPatch): UpdateLayerCommand => ({
+  id: uuid(),
+  type: 'update_layer',
+  label: 'Update layer',
+  layerId,
+  patch,
+});
+
+export const reparentLayer = (objectId: string, layerId: string): ReparentLayerCommand => ({
+  id: uuid(),
+  type: 'reparent_layer',
+  label: 'Move to layer',
+  objectId,
+  layerId,
+});
+
+/** Replace the site/property boundary (area is derived from the ring). */
+export const setSite = (boundary: PolygonGeometry): SetSiteCommand => ({
+  id: uuid(),
+  type: 'set_site',
+  label: 'Edit boundary',
+  boundary,
+  areaMm2: measureGeometry(boundary, 0).areaMm2 as Mm2,
 });
 
 export const group = (memberIds: string[], name?: string): GroupCommand => ({
@@ -342,6 +399,18 @@ export function resizeLength(geom: Geometry, newLenMm: number): Geometry {
 /** Set a path's strip width (mm). */
 export function setPathWidth(geom: Geometry, wMm: number): Geometry {
   return geom.kind === 'path' ? { ...geom, width: mm(Math.max(1, wMm)) } : geom;
+}
+
+/** Axis-aligned rectangle ring (mm), anchored at (ox,oy), width × height. */
+export function rectRing(wMm: number, hMm: number, ox = 0, oy = 0): Point[] {
+  const w = Math.max(1, Math.round(wMm));
+  const h = Math.max(1, Math.round(hMm));
+  return [
+    { x: mm(ox), y: mm(oy) },
+    { x: mm(ox + w), y: mm(oy) },
+    { x: mm(ox + w), y: mm(oy + h) },
+    { x: mm(ox), y: mm(oy + h) },
+  ];
 }
 
 /** Centroid (mm) of a set of objects' vertices. */

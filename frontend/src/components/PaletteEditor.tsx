@@ -5,10 +5,12 @@ import { usePalettes } from '@/palette/store';
 import { masterCatalog, metaForId } from '@/palette/catalog';
 import { MaterialThumb } from '@/palette/swatch';
 import { GROUP_LABEL, PALETTE_GROUPS, type Palette, type PaletteGroup } from '@/palette/types';
+import { useT } from '@/i18n';
 
 // Edit mode for a custom palette: per group, the current items (remove +
 // reorder) and the remaining master-catalog items (click to add).
 export function PaletteEditor({ palette }: { palette: Palette }) {
+  const t = useT();
   const addItem = usePalettes((s) => s.addItem);
   const removeItem = usePalettes((s) => s.removeItem);
   const moveItem = usePalettes((s) => s.moveItem);
@@ -27,7 +29,7 @@ export function PaletteEditor({ palette }: { palette: Palette }) {
             </div>
 
             {ids.length === 0 ? (
-              <div className="muted" style={{ fontSize: 11, margin: '4px 0 6px' }}>Nothing yet — add below.</div>
+              <div className="muted" style={{ fontSize: 11, margin: '4px 0 6px' }}>{t('palette.editor.nothingYet')}</div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, margin: '6px 0' }}>
                 {ids.map((type, i) => {
@@ -37,26 +39,26 @@ export function PaletteEditor({ palette }: { palette: Palette }) {
                     <div key={type} style={rowStyle}>
                       <Swatch meta={meta} />
                       <span style={{ flex: 1, fontSize: 12 }}>{meta.label}</span>
-                      <button style={iconBtn} disabled={i === 0} onClick={() => moveItem(group, type, -1)} title="Move up">▲</button>
-                      <button style={iconBtn} disabled={i === ids.length - 1} onClick={() => moveItem(group, type, 1)} title="Move down">▼</button>
-                      <button style={{ ...iconBtn, color: 'var(--danger)' }} onClick={() => removeItem(group, type)} title="Remove">✕</button>
+                      <button style={iconBtn} disabled={i === 0} onClick={() => moveItem(group, type, -1)} title={t('palette.editor.moveUp')}>▲</button>
+                      <button style={iconBtn} disabled={i === ids.length - 1} onClick={() => moveItem(group, type, 1)} title={t('palette.editor.moveDown')}>▼</button>
+                      <button style={{ ...iconBtn, color: 'var(--danger)' }} onClick={() => removeItem(group, type)} title={t('palette.editor.remove')}>✕</button>
                     </div>
                   );
                 })}
               </div>
             )}
 
-            <div className="muted" style={{ fontSize: 11, margin: '6px 0 4px' }}>Add:</div>
+            <div className="muted" style={{ fontSize: 11, margin: '6px 0 4px' }}>{t('palette.editor.add')}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {available.length === 0 ? (
-                <span className="muted" style={{ fontSize: 11 }}>All added.</span>
+                <span className="muted" style={{ fontSize: 11 }}>{t('palette.editor.allAdded')}</span>
               ) : (
                 available.map((meta) => (
                   <button
                     key={meta.type}
                     onClick={() => addItem(group, meta.type)}
                     style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, padding: '4px 7px' }}
-                    title={`Add ${meta.label}`}
+                    title={t('palette.editor.addX', { label: meta.label })}
                   >
                     ＋ <Swatch meta={meta} /> {meta.label}
                   </button>

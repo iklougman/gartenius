@@ -5,7 +5,7 @@ import {
   type UpdateGeometryCommand,
   type Command,
 } from './commands';
-import { makeObject, createObject, translateGeometry, group, ungroup } from './factory';
+import { makeObject, createObject, translateGeometry, group, ungroup, setSite, rectRing } from './factory';
 import { DEFAULT_ATTRIBUTES, type SceneState, type Point, type Mm2 } from './scene';
 
 function baseScene(): SceneState {
@@ -52,6 +52,86 @@ describe('command apply/invert', () => {
     const back = invertCommand(s, cmd);
     expect((back.objects[obj.id].geometry as { ring: Point[] }).ring[0]).toEqual(p(0, 0));
     expect(back.objects[obj.id].measure.areaMm2).toBe(8_000_000);
+  });
+});
+
+describe('set_zindex / set_locked', () => {
+  it('set_zindex inverts exactly', () => {
+    const obj = square();
+    const s0 = applyCommand(baseScene(), createObject(obj));
+    const cmd: Command = { id: 'z', type: 'set_zindex', label: 'Reorder', objectId: obj.id, zIndex: 99 };
+    const s1 = applyCommand(s0, cmd);
+    expect(s1.objects[obj.id].zIndex).toBe(99);
+    expect(invertCommand(s1, cmd)).toEqual(s0);
+  });
+
+  it('set_locked inverts exactly', () => {
+    const obj = square();
+    const s0 = applyCommand(baseScene(), createObject(obj));
+    const cmd: Command = { id: 'l', type: 'set_locked', label: 'Lock', objectId: obj.id, locked: true };
+    const s1 = applyCommand(s0, cmd);
+    expect(s1.objects[obj.id].locked).toBe(true);
+    expect(invertCommand(s1, cmd)).toEqual(s0);
+  });
+});
+
+describe('create garden (rectRing + boundary + grass)', () => {
+  it('builds a plot of the requested size and a matching grass lawn', () => {
+    const ring = rectRing(12000, 9000); // 12 × 9 m
+    expect(ring).toHaveLength(4);
+
+    // Mirror store.createGarden's compound: set the boundary, then a grass fill.
+    const grass = makeObject('grass', undefined, { kind: 'polygon', ring }, 'L', DEFAULT_ATTRIBUTES);
+    const cmd: Command = {
+      id: 'g', type: 'compound', label: 'Create garden',
+      children: [setSite({ kind: 'polygon', ring }), createObject(grass)],
+    };
+
+    const s = applyCommand(baseScene(), cmd);
+    expect(s.site.areaMm2).toBe(108_000_000); // 108 m²
+    expect(s.objects[grass.id].type).toBe('grass');
+    expect(s.objects[grass.id].measure.areaMm2).toBe(108_000_000); // lawn fills the plot
+
+    // One undo reverts the whole creation.
+    expect(invertCommand(s, cmd)).toEqual(baseScene());
+  });
+});
+
+describe('layers', () => {
+  it('add_layer / update_layer / reparent_layer each invert exactly', () => {
+    const obj = square();
+    const s0 = applyCommand(baseScene(), createObject(obj));
+
+    const add: Command = { id: 'a', type: 'add_layer', label: 'Add layer', layer: { id: 'L2', name: 'Plants', zIndex: 1, visible: true, locked: false } };
+    const s1 = applyCommand(s0, add);
+    expect(s1.layers.L2.name).toBe('Plants');
+    expect(invertCommand(s1, add)).toEqual(s0);
+
+    const upd: Command = { id: 'u', type: 'update_layer', label: 'Update layer', layerId: 'L', patch: { visible: false, locked: true } };
+    const s2 = applyCommand(s0, upd);
+    expect(s2.layers.L.visible).toBe(false);
+    expect(s2.layers.L.locked).toBe(true);
+    expect(invertCommand(s2, upd)).toEqual(s0);
+
+    const rep: Command = { id: 'r', type: 'reparent_layer', label: 'Move to layer', objectId: obj.id, layerId: 'L2' };
+    const s3 = applyCommand(applyCommand(s0, add), rep);
+    expect(s3.objects[obj.id].layerId).toBe('L2');
+    expect(invertCommand(s3, rep).objects[obj.id].layerId).toBe('L');
+  });
+});
+
+describe('set_site (boundary)', () => {
+  it('sets the boundary + derived area and inverts exactly', () => {
+    const s0 = baseScene();
+    const cmd = setSite({ kind: 'polygon', ring: [p(0, 0), p(5000, 0), p(5000, 4000), p(0, 4000)] });
+    expect(cmd.areaMm2).toBe(20_000_000); // 5×4 m = 20 m²
+
+    const s1 = applyCommand(s0, cmd);
+    expect(s1.site.boundary.ring).toHaveLength(4);
+    expect(s1.site.areaMm2).toBe(20_000_000);
+
+    const back = invertCommand(s1, cmd);
+    expect(back).toEqual(s0); // round-trip identity (restores empty boundary + 0 area)
   });
 });
 

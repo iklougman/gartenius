@@ -104,3 +104,17 @@ export function snap(
 }
 
 export const GRID_STEP_MM = 250; // 25 cm
+
+/**
+ * Constrain `p` so the segment from `prev` to it lies on the nearest `stepRad`
+ * angle increment (default 45°), preserving the distance. Used for Shift-to-lock
+ * "ortho" drawing. Returns integer-mm coordinates.
+ */
+export function constrainToAngle(prev: Point, p: Point, stepRad = Math.PI / 4): Point {
+  const dx = p.x - prev.x;
+  const dy = p.y - prev.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist === 0) return p;
+  const snapped = Math.round(Math.atan2(dy, dx) / stepRad) * stepRad;
+  return { x: mm(prev.x + Math.cos(snapped) * dist), y: mm(prev.y + Math.sin(snapped) * dist) };
+}

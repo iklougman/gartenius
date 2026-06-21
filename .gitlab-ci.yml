@@ -1,16 +1,79 @@
-# You can override the included template(s) by including variable overrides
-# SAST customization: https://docs.gitlab.com/user/application_security/sast/#available-cicd-variables
-# Secret Detection customization: https://docs.gitlab.com/user/application_security/secret_detection/pipeline/configure/
-# Dependency Scanning customization: https://docs.gitlab.com/user/application_security/dependency_scanning/dependency_scanning_sbom/#customizing-analyzer-behavior
-# Container Scanning customization: https://docs.gitlab.com/user/application_security/container_scanning/#customizing-analyzer-behavior
-# Note that environment variables can be set in several places
-# See https://docs.gitlab.com/ci/variables/#cicd-variable-precedence
+# Gartenius CI/CD
+#
+# Pipeline: secret detection + Terraform validate → plan → (manual) apply,
+# deploying the GCP infrastructure in deploy/terraform.
+#
+# State lives in GitLab's managed Terraform state backend (one state named by
+# TF_STATE_NAME, addressed automatically by the `gitlab-terraform` wrapper).
+#
+# ── Required CI/CD variables (Settings → CI/CD → Variables) ───────────────────
+#   GOOGLE_CREDENTIALS          File or masked var: the GCP service-account JSON
+#                               key. The google provider reads it automatically.
+#                               The SA needs roles/resourcemanager.projectCreator
+#                               (on the org/folder) and roles/billing.user.
+#   TF_VAR_billing_account_id   e.g. 01ABCD-23EFGH-45IJKL
+#   TF_VAR_org_id   (or TF_VAR_folder_id)
+#   TF_VAR_domain               e.g. garden.example.com
+#   TF_VAR_acme_email           e.g. you@example.com
+#   TF_VAR_git_repo_url         cloneable repo URL the VM builds from
+# Optional: TF_VAR_git_branch, TF_VAR_project_id, TF_VAR_region, TF_VAR_zone,
+#           TF_VAR_machine_type, TF_VAR_ssh_source_cidr.
+# ──────────────────────────────────────────────────────────────────────────────
+
+include:
+  - template: Terraform/Base.gitlab-ci.yml
+  - template: Security/Secret-Detection.gitlab-ci.yml
+
 stages:
-- test
-- secret-detection
+  - validate
+  - test
+  - build
+  - deploy
+  - secret-detection
+
 variables:
-  SECRET_DETECTION_ENABLED: 'true'
+  TF_ROOT: ${CI_PROJECT_DIR}/deploy/terraform
+  TF_STATE_NAME: production
+  SECRET_DETECTION_ENABLED: "true"
+
+# Switch the Terraform root from local state to GitLab's managed HTTP backend.
+# Kept out of providers.tf so local `terraform init && apply` stays on local
+# state; the `gitlab-terraform init` wrapper fills in the http backend address
+# and CI_JOB_TOKEN credentials from this empty block.
+.use_gitlab_backend: &use_gitlab_backend
+  - |
+    cat > "${TF_ROOT}/backend.tf" <<'EOF'
+    terraform {
+      backend "http" {}
+    }
+    EOF
+
+fmt:
+  extends: .terraform:fmt
+  needs: []
+
+validate:
+  extends: .terraform:validate
+  needs: []
+  before_script: *use_gitlab_backend
+
+plan:
+  extends: .terraform:build
+  resource_group: ${TF_STATE_NAME}
+  before_script: *use_gitlab_backend
+
+apply:
+  extends: .terraform:deploy
+  resource_group: ${TF_STATE_NAME}
+  environment:
+    name: production
+  before_script: *use_gitlab_backend
+  dependencies:
+    - plan
+  # Apply only from the default branch, and only on an explicit click.
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+
 secret_detection:
   stage: secret-detection
-include:
-- template: Security/Secret-Detection.gitlab-ci.yml

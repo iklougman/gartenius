@@ -10,7 +10,7 @@
 // ============================================================================
 
 import { produce, Draft } from 'immer';
-import { GardenObject, Geometry, Group, MilliDeg, ObjectAttributes, SceneState } from './scene';
+import { GardenObject, Geometry, Group, Layer, MilliDeg, Mm2, ObjectAttributes, PolygonGeometry, SceneState } from './scene';
 import { measureGeometry } from '../geometry/measure';
 import { recomputeNetAreas } from '../geometry/overlap';
 
@@ -25,9 +25,13 @@ export type CommandType =
   | 'set_rotation'
   | 'set_product'
   | 'set_locked'
+  | 'set_zindex'
   | 'set_attributes'
   | 'set_default_attributes'
   | 'reparent_layer'
+  | 'add_layer'
+  | 'update_layer'
+  | 'set_site'
   | 'group'
   | 'ungroup'
   | 'set_selection'
@@ -79,6 +83,12 @@ export interface SetLockedCommand extends BaseCommand {
   locked: boolean;
   _before?: boolean;
 }
+export interface SetZIndexCommand extends BaseCommand {
+  type: 'set_zindex';
+  objectId: string;
+  zIndex: number;
+  _before?: number;
+}
 export interface SetAttributesCommand extends BaseCommand {
   type: 'set_attributes';
   objectId: string;
@@ -94,6 +104,29 @@ export interface SetSelectionCommand extends BaseCommand {
   type: 'set_selection';
   selection: string[];
   _before?: string[];
+}
+export interface AddLayerCommand extends BaseCommand {
+  type: 'add_layer';
+  layer: Layer;
+}
+export type LayerPatch = Partial<Pick<Layer, 'visible' | 'locked' | 'name' | 'zIndex'>>;
+export interface UpdateLayerCommand extends BaseCommand {
+  type: 'update_layer';
+  layerId: string;
+  patch: LayerPatch;
+  _before?: LayerPatch;
+}
+export interface ReparentLayerCommand extends BaseCommand {
+  type: 'reparent_layer';
+  objectId: string;
+  layerId: string;
+  _before?: string;
+}
+export interface SetSiteCommand extends BaseCommand {
+  type: 'set_site';
+  boundary: PolygonGeometry;
+  areaMm2: Mm2;
+  _before?: { boundary: PolygonGeometry; areaMm2: Mm2 };
 }
 export interface GroupCommand extends BaseCommand {
   type: 'group';
@@ -119,9 +152,14 @@ export type Command =
   | SetRotationCommand
   | SetProductCommand
   | SetLockedCommand
+  | SetZIndexCommand
   | SetAttributesCommand
   | SetDefaultAttributesCommand
   | SetSelectionCommand
+  | AddLayerCommand
+  | UpdateLayerCommand
+  | ReparentLayerCommand
+  | SetSiteCommand
   | GroupCommand
   | UngroupCommand
   | CompoundCommand;
@@ -189,6 +227,13 @@ function applyOne(draft: Draft<SceneState>, cmd: Command): void {
       break;
     }
 
+    case 'set_zindex': {
+      const obj = draft.objects[cmd.objectId];
+      cmd._before = obj.zIndex;
+      obj.zIndex = cmd.zIndex;
+      break;
+    }
+
     case 'set_attributes': {
       const obj = draft.objects[cmd.objectId];
       cmd._before = clone(obj.attributes);
@@ -204,6 +249,38 @@ function applyOne(draft: Draft<SceneState>, cmd: Command): void {
     case 'set_selection':
       cmd._before = [...draft.selection];
       draft.selection = [...cmd.selection];
+      break;
+
+    case 'add_layer':
+      draft.layers[cmd.layer.id] = clone(cmd.layer);
+      break;
+
+    case 'update_layer': {
+      const layer = draft.layers[cmd.layerId];
+      if (layer) {
+        const before: LayerPatch = {};
+        for (const k of Object.keys(cmd.patch) as (keyof LayerPatch)[]) {
+          (before[k] as Layer[typeof k]) = layer[k];
+        }
+        cmd._before = before;
+        Object.assign(layer, cmd.patch);
+      }
+      break;
+    }
+
+    case 'reparent_layer': {
+      const obj = draft.objects[cmd.objectId];
+      if (obj) {
+        cmd._before = obj.layerId;
+        obj.layerId = cmd.layerId;
+      }
+      break;
+    }
+
+    case 'set_site':
+      cmd._before = { boundary: clone(draft.site.boundary), areaMm2: draft.site.areaMm2 };
+      draft.site.boundary = clone(cmd.boundary);
+      draft.site.areaMm2 = cmd.areaMm2;
       break;
 
     case 'group':
@@ -273,6 +350,11 @@ function invertOne(draft: Draft<SceneState>, cmd: Command): void {
         draft.objects[cmd.objectId].locked = cmd._before;
       break;
 
+    case 'set_zindex':
+      if (cmd._before !== undefined)
+        draft.objects[cmd.objectId].zIndex = cmd._before;
+      break;
+
     case 'set_attributes':
       if (cmd._before) draft.objects[cmd.objectId].attributes = clone(cmd._before);
       break;
@@ -283,6 +365,27 @@ function invertOne(draft: Draft<SceneState>, cmd: Command): void {
 
     case 'set_selection':
       if (cmd._before) draft.selection = [...cmd._before];
+      break;
+
+    case 'add_layer':
+      delete draft.layers[cmd.layer.id];
+      break;
+
+    case 'update_layer':
+      if (cmd._before && draft.layers[cmd.layerId])
+        Object.assign(draft.layers[cmd.layerId], cmd._before);
+      break;
+
+    case 'reparent_layer':
+      if (cmd._before !== undefined && draft.objects[cmd.objectId])
+        draft.objects[cmd.objectId].layerId = cmd._before;
+      break;
+
+    case 'set_site':
+      if (cmd._before) {
+        draft.site.boundary = clone(cmd._before.boundary);
+        draft.site.areaMm2 = cmd._before.areaMm2;
+      }
       break;
 
     case 'group':

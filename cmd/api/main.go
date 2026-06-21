@@ -14,7 +14,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lawn-rider/backend/internal/platform/auth"
 	"github.com/lawn-rider/backend/internal/transport/httpapi"
 )
 
@@ -22,17 +21,15 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
 	addr := envOr("ADDR", ":8080")
-	secret := []byte(envOr("JWT_SECRET", "dev-insecure-secret-change-me"))
 
-	h, cleanup, err := newHandler(context.Background())
+	h, authn, cleanup, err := newHandler(context.Background())
 	if err != nil {
 		logger.Error("backend init failed", "err", err)
 		os.Exit(1)
 	}
 	defer cleanup()
 
-	verifier := auth.NewVerifier(secret)
-	router := httpapi.NewRouter(h, verifier)
+	router := httpapi.NewRouter(h, authn)
 
 	srv := &http.Server{
 		Addr:              addr,

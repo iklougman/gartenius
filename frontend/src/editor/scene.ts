@@ -50,8 +50,9 @@ export type GardenObjectType =
   // functional (lines/zones, priced by length or perimeter)
   | 'path_tile' | 'driveway_tile' | 'fence_panel' | 'gate_panel'
   | 'hedge_block' | 'raised_garden_bed'
-  // plant (soft-fill zones, priced by area)
+  // plant (soft-fill zones, priced by area; tree/bush are point-placed props)
   | 'grass_low' | 'grass_high' | 'flower_bed' | 'shrub_area' | 'wild_meadow'
+  | 'tree' | 'bush'
   // marker (points)
   | 'light_point' | 'grill_position' | 'car_position'
   // utility (presentational props, points, never priced)

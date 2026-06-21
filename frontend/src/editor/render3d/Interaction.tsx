@@ -6,8 +6,10 @@ import * as THREE from 'three';
 import { useEditor, type GeomUpdate } from '../store';
 import { worldToModel } from './coords';
 import { snapPoint } from '../edit/snapManager';
+import { constrainToAngle } from '@/geometry/snap';
 import { coincidentVertices, groupByObject } from '../edit/weld';
 import { translateGeometry, rotateGeometry, centroidOf, setVertices, geometryVertices, closestSegment } from '../factory';
+import { pickInRect } from '@/geometry/hittest';
 import type { Geometry, Point, SceneState } from '../scene';
 
 const GROUND = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -20,6 +22,14 @@ const idsForHit = (id: string, scene: SceneState): string[] => {
   return members && members.length ? members : [id];
 };
 
+// An object is editable (movable / vertex-editable) unless it or its layer is locked.
+const isEditable = (scene: SceneState, id: string): boolean => {
+  const o = scene.objects[id];
+  if (!o || o.locked) return false;
+  const layer = scene.layers[o.layerId];
+  return !layer || !layer.locked;
+};
+
 // All editor pointer/keyboard input, via manual raycasting so clicks land on
 // the ground plane even when they pass over existing meshes (needed to draw a
 // terrace overlapping the lawn, etc.). Left button is the editor's; OrbitControls
@@ -30,10 +40,11 @@ export function Interaction() {
   useEffect(() => {
     const el = gl.domElement;
     const drag = {
-      mode: 'none' as 'none' | 'move' | 'rotate' | 'vertex',
+      mode: 'none' as 'none' | 'move' | 'rotate' | 'vertex' | 'marquee',
       start: { x: 0, y: 0 } as Point,
       center: { x: 0, y: 0 } as Point,
       startAngle: 0,
+      marqueeAdditive: false,
       origins: [] as GeomUpdate[],
       // vertex-edit state: per welded object, its original geometry + the
       // vertex indices that move together (coincident vertices across objects).
@@ -55,12 +66,34 @@ export function Interaction() {
       );
     };
 
+    // The vertex we're drawing away from (last draft point, or the endpoint being
+    // extended), used to lock the angle while Shift is held.
+    const drawAnchor = (st: ReturnType<typeof useEditor.getState>): Point | null => {
+      if (st.extend) {
+        const o = st.scene.objects[st.extend.id]?.geometry;
+        if (o && (o.kind === 'path' || o.kind === 'fence'))
+          return st.extend.end === 'end' ? o.vertices[o.vertices.length - 1] : o.vertices[0];
+      }
+      if (
+        (st.tool.kind === 'draw-polygon' || st.tool.kind === 'draw-line' || st.tool.kind === 'draw-boundary') &&
+        st.draft && st.draft.length
+      )
+        return st.draft[st.draft.length - 1];
+      return null;
+    };
+
     const groundModel = (e: PointerEvent | MouseEvent, exclude?: ReadonlySet<string>): Point | null => {
       raycaster.setFromCamera(ndc(e), camera);
       const hit = new THREE.Vector3();
       if (!raycaster.ray.intersectPlane(GROUND, hit)) return null;
-      const raw = worldToModel(hit.x, hit.z);
-      return snapPoint(useEditor.getState().scene, raw, { excludeIds: exclude }).point;
+      let raw = worldToModel(hit.x, hit.z);
+      const st = useEditor.getState();
+      // Shift locks the new segment to a 45° increment from the previous point.
+      if (e.shiftKey) {
+        const anchor = drawAnchor(st);
+        if (anchor) raw = constrainToAngle(anchor, raw);
+      }
+      return snapPoint(st.scene, raw, { excludeIds: exclude }).point;
     };
 
     // Hit priority: a vertex handle first (most specific), then the rotate ring,
@@ -85,11 +118,14 @@ export function Interaction() {
       return null;
     };
 
-    const selectionOrigins = (): GeomUpdate[] =>
-      useEditor.getState().scene.selection
-        .map((oid) => useEditor.getState().scene.objects[oid])
-        .filter((o) => !!o)
-        .map((o) => ({ id: o!.id, geometry: o!.geometry }));
+    // Transform origins exclude locked objects (object- or layer-locked) so a
+    // drag/rotate leaves them put.
+    const selectionOrigins = (): GeomUpdate[] => {
+      const sc = useEditor.getState().scene;
+      return sc.selection
+        .filter((id) => isEditable(sc, id))
+        .map((id) => ({ id, geometry: sc.objects[id].geometry }));
+    };
 
     const onDown = (e: PointerEvent) => {
       if (e.button === 2) {
@@ -110,7 +146,7 @@ export function Interaction() {
         s.extendAddPoint(m);
         return;
       }
-      if (s.tool.kind === 'draw-polygon' || s.tool.kind === 'draw-line') {
+      if (s.tool.kind === 'draw-polygon' || s.tool.kind === 'draw-line' || s.tool.kind === 'draw-boundary') {
         s.draftAddPoint(m);
         return;
       }
@@ -127,6 +163,7 @@ export function Interaction() {
       const hit = pickHit(e);
       if (hit?.kind === 'vertex') {
         const obj = s.scene.objects[hit.id];
+        if (!isEditable(s.scene, hit.id)) return; // locked object/layer → not vertex-editable
         const at = obj && obj.geometry.kind !== 'point' ? geometryVertices(obj.geometry)[hit.index] : null;
         if (obj && at) {
           // Move every vertex coincident with this one, across all objects.
@@ -168,13 +205,19 @@ export function Interaction() {
         // Plain click: keep an existing multi-selection if the hit is already
         // part of it (so we can drag the whole set), else select the target.
         if (!s.scene.selection.includes(hit.id)) s.select(targets);
+        // Alt-drag duplicates: clone the selection in place, then drag the copies.
+        if (e.altKey) s.duplicateSelection(0);
         drag.mode = 'move';
         drag.start = m;
         drag.origins = selectionOrigins();
         el.setPointerCapture(e.pointerId);
         return;
       }
-      if (!(e.ctrlKey || e.metaKey)) s.select([]);
+      // Empty ground → start a box (marquee) selection (Ctrl/Cmd adds to selection).
+      drag.mode = 'marquee';
+      drag.start = m;
+      drag.marqueeAdditive = e.ctrlKey || e.metaKey;
+      el.setPointerCapture(e.pointerId);
     };
 
     const rotatedFinals = (deltaRaw: number, shift: boolean): { updates: GeomUpdate[]; delta: number } => {
@@ -206,6 +249,10 @@ export function Interaction() {
       const m = groundModel(e);
       if (!m) return;
       s.setHoverSnap(m);
+      if (drag.mode === 'marquee') {
+        s.setMarquee({ x0: drag.start.x, y0: drag.start.y, x1: m.x, y1: m.y });
+        return;
+      }
       if (drag.mode === 'move' && drag.origins.length) {
         const dx = m.x - drag.start.x;
         const dy = m.y - drag.start.y;
@@ -221,6 +268,28 @@ export function Interaction() {
     const onUp = (e: PointerEvent) => {
       if (drag.mode === 'none') return;
       const s = useEditor.getState();
+      if (drag.mode === 'marquee') {
+        const mq = s.marquee;
+        if (mq) {
+          const r = {
+            minX: Math.min(mq.x0, mq.x1), maxX: Math.max(mq.x0, mq.x1),
+            minY: Math.min(mq.y0, mq.y1), maxY: Math.max(mq.y0, mq.y1),
+          };
+          const ids = pickInRect(s.scene, r);
+          if (drag.marqueeAdditive) {
+            const cur = new Set(s.scene.selection);
+            ids.forEach((id) => cur.add(id));
+            s.select([...cur]);
+          } else {
+            s.select(ids);
+          }
+        } else if (!drag.marqueeAdditive) {
+          s.select([]); // plain click on empty ground → deselect
+        }
+        s.setMarquee(null);
+        drag.mode = 'none';
+        return;
+      }
       if (drag.mode === 'vertex' && drag.weld.length) {
         const vm = groundModel(e, drag.weldIds);
         const originals = drag.weld.map((w) => ({ id: w.id, geometry: w.geometry }));
@@ -280,7 +349,7 @@ export function Interaction() {
         s.endExtend();
         return;
       }
-      if (s.tool.kind === 'draw-polygon' || s.tool.kind === 'draw-line') {
+      if (s.tool.kind === 'draw-polygon' || s.tool.kind === 'draw-line' || s.tool.kind === 'draw-boundary') {
         s.draftFinish();
         return;
       }
@@ -345,6 +414,26 @@ export function Interaction() {
       if (mod && e.key.toLowerCase() === 'g') {
         e.preventDefault();
         e.shiftKey ? s.ungroupSelection() : s.groupSelection();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        s.selectAll();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'd' && s.scene.selection.length) {
+        e.preventDefault();
+        s.duplicateSelection();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'c' && s.scene.selection.length) {
+        e.preventDefault();
+        s.copySelection();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        s.pasteClipboard();
         return;
       }
       // Rotate the placement ghost while placing a footprint/point (Task 12).

@@ -9,6 +9,7 @@ import { GROUP_LABEL, PALETTE_GROUPS, itemCount, type Palette as PaletteModel } 
 import { PaletteBar } from './PaletteBar';
 import { PaletteEditor } from './PaletteEditor';
 import { MaterialThumb } from '@/palette/swatch';
+import { useT } from '@/i18n';
 
 // The sidebar is a fixed bar above a single scrolling content region (not a
 // nested scroller), so cards are never clipped and there's no double scrollbar.
@@ -26,6 +27,7 @@ function toolFor(meta: TypeMeta): ToolKind {
 // grouped into Surfaces / Edge tools / Objects. The Default palette is computed
 // from the live catalog; custom palettes are user-defined subsets.
 export function Palette() {
+  const tr = useT();
   const catalog = useEditor((s) => s.catalog); // re-render when catalog loads (Default derives from it)
   const tool = useEditor((s) => s.tool);
   const setTool = useEditor((s) => s.setTool);
@@ -65,9 +67,9 @@ export function Palette() {
       {empty ? (
         <div style={{ padding: 16, textAlign: 'center' }}>
           <div className="muted" style={{ fontSize: 12, marginBottom: 10 }}>
-            This palette is empty.
+            {tr('palette.empty')}
           </div>
-          <button className="primary" onClick={() => setEditing(true)}>＋ Add tools</button>
+          <button className="primary" onClick={() => setEditing(true)}>{tr('palette.addTools')}</button>
         </div>
       ) : (
         <div style={scrollArea}>

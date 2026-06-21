@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Line, Html } from '@react-three/drei';
 import type { GardenObject, Point } from '../scene';
 import { metaFor } from '../catalog';
+import { useEditor } from '../store';
 import { worldX, worldZ, segments, ringCentroidWorld } from './coords';
 import { mat } from './materials';
 
@@ -76,6 +77,7 @@ function ZoneMesh({ obj }: { obj: GardenObject }) {
 
 function StructureMesh({ obj }: { obj: GardenObject }) {
   const meta = metaFor(obj.type);
+  const view2d = useEditor((s) => s.view2d);
   const ring = (obj.geometry as { ring: Point[] }).ring;
   const h = meta.height;
   const box = useMemo(() => bboxWorld(ring), [ring]);
@@ -106,9 +108,11 @@ function StructureMesh({ obj }: { obj: GardenObject }) {
       {meta.form === 'platform' && (
         <mesh geometry={walls} material={mat(meta.materialKey ?? platformMaterial(obj.type))} castShadow receiveShadow />
       )}
-      <Html position={[cx, h + 0.35, cz]} center distanceFactor={22} style={{ pointerEvents: 'none' }}>
-        <div style={labelStyle}>{meta.emoji} {meta.label}</div>
-      </Html>
+      {!view2d && (
+        <Html position={[cx, h + 0.35, cz]} center distanceFactor={22} style={{ pointerEvents: 'none' }}>
+          <div style={labelStyle}>{meta.emoji} {meta.label}</div>
+        </Html>
+      )}
     </group>
   );
 }
@@ -244,6 +248,7 @@ function LampMesh({ obj }: { obj: GardenObject }) {
 
 function IconMarker({ obj }: { obj: GardenObject }) {
   const meta = metaFor(obj.type);
+  const view2d = useEditor((s) => s.view2d);
   const g = obj.geometry as { at: Point };
   const x = worldX(g.at), z = worldZ(g.at);
   return (
@@ -251,9 +256,11 @@ function IconMarker({ obj }: { obj: GardenObject }) {
       <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} material={mat('marker')}>
         <circleGeometry args={[0.35, 24]} />
       </mesh>
-      <Html position={[0, 0.5, 0]} center distanceFactor={22} style={{ pointerEvents: 'none' }}>
-        <div style={labelStyle}>{meta.emoji}</div>
-      </Html>
+      {!view2d && (
+        <Html position={[0, 0.5, 0]} center distanceFactor={22} style={{ pointerEvents: 'none' }}>
+          <div style={labelStyle}>{meta.emoji}</div>
+        </Html>
+      )}
     </group>
   );
 }
@@ -332,6 +339,44 @@ function FlowerMesh({ obj }: { obj: GardenObject }) {
   );
 }
 
+// Low-poly tree: a tapered trunk under two stacked foliage spheres. Reads as a
+// tree from any angle and casts a real shadow for sun studies.
+function TreeMesh({ obj }: { obj: GardenObject }) {
+  const g = obj.geometry as { at: Point };
+  const x = worldX(g.at), z = worldZ(g.at);
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 0.9, 0]} material={mat('bark')} castShadow>
+        <cylinderGeometry args={[0.12, 0.18, 1.8, 8]} />
+      </mesh>
+      <mesh position={[0, 2.3, 0]} material={mat('foliage')} castShadow>
+        <sphereGeometry args={[1.1, 16, 14]} />
+      </mesh>
+      <mesh position={[0.4, 3.1, 0.1]} material={mat('foliage')} castShadow>
+        <sphereGeometry args={[0.7, 14, 12]} />
+      </mesh>
+    </group>
+  );
+}
+
+// Bush: a cluster of small foliage spheres over a soil base.
+function BushMesh({ obj }: { obj: GardenObject }) {
+  const g = obj.geometry as { at: Point };
+  const x = worldX(g.at), z = worldZ(g.at);
+  const lobes: [number, number, number][] = [
+    [0, 0.35, 0.45], [0.3, 0.3, 0.32], [-0.28, 0.3, 0.34], [0.05, 0.5, 0.36],
+  ];
+  return (
+    <group position={[x, 0, z]}>
+      {lobes.map(([lx, ly, r], i) => (
+        <mesh key={i} position={[lx, ly, (i % 2) * 0.18 - 0.09]} material={mat('foliage')} castShadow receiveShadow>
+          <sphereGeometry args={[r, 12, 10]} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 // ── dispatch ─────────────────────────────────────────────────────────────────
 
 // Point-placed presentational props are dispatched by TYPE (not category), so
@@ -341,6 +386,8 @@ const PROP_MESHES: Partial<Record<GardenObject['type'], (p: { obj: GardenObject 
   air_pool: AirPoolMesh,
   kids_slide: SlideMesh,
   flower: FlowerMesh,
+  tree: TreeMesh,
+  bush: BushMesh,
 };
 
 export function GardenMesh({ obj, selected }: { obj: GardenObject; selected: boolean }) {

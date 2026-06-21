@@ -254,6 +254,7 @@ function build(): Record<string, THREE.Material> {
     plastic_yellow: new THREE.MeshStandardMaterial({ color: '#e0b34f', roughness: 0.5 }),
     plastic_red: new THREE.MeshStandardMaterial({ color: '#d6534a', roughness: 0.5 }),
     foliage: new THREE.MeshStandardMaterial({ color: '#3f7a37', roughness: 0.9 }),
+    bark: new THREE.MeshStandardMaterial({ color: '#5b4632', roughness: 0.95 }),
     // markers + ground plane
     lamp_post: new THREE.MeshStandardMaterial({ color: '#3a3f3c', roughness: 0.6, metalness: 0.5 }),
     lamp_glow: new THREE.MeshStandardMaterial({ color: '#ffe9a8', emissive: '#ffd766', emissiveIntensity: 1.2 }),

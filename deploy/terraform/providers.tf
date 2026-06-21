@@ -10,6 +10,10 @@ terraform {
       version = "~> 3.6"
     }
   }
+
+  # No backend block here on purpose: local runs use local state
+  # (terraform init && terraform apply). CI drops in deploy/terraform/backend.tf
+  # to switch to GitLab's managed Terraform state — see .gitlab-ci.yml.
 }
 
 # Project is created by this config (google_project.this), so the provider sets
