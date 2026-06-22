@@ -45,13 +45,17 @@ type typeDef struct {
 }
 
 var typeDefs = []typeDef{
-	// ground €/m² (draw, polygon)
-	{typ: "grass", label: "Grass", emoji: "🌱", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 1200, heightMm: 40, materialKey: "grass", color: "#6f8f55"},
-	{typ: "soil", label: "Soil", emoji: "🟫", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 800, heightMm: 40, materialKey: "soil", color: "#5a4634"},
-	{typ: "gravel", label: "Gravel", emoji: "🪨", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 3500, heightMm: 60, materialKey: "gravel", color: "#b9b2a0"},
-	{typ: "concrete", label: "Concrete", emoji: "⬜", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 7500, heightMm: 80, materialKey: "concrete", color: "#9b958b"},
-	{typ: "wood_decking", label: "Wood decking", emoji: "🪵", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 9000, heightMm: 120, materialKey: "wood", color: "#8c7252"},
-	{typ: "water", label: "Water", emoji: "💧", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 9000, heightMm: 400, materialKey: "water", color: "#2f86b8"},
+	// Boden (ground) €/m² surfaces. The hard/soft floorings carry a mandatory
+	// sub-base assembly (see `assemblies`), so rate:0 here — their price comes
+	// from the component rules, not this single rate. (draw, polygon)
+	{typ: "grass", label: "Rasen", emoji: "🌱", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 0, heightMm: 40, materialKey: "grass", color: "#6f8f55"},
+	{typ: "soil", label: "Mutterboden", emoji: "🟫", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 800, heightMm: 40, materialKey: "soil", color: "#5a4634"},
+	{typ: "paving", label: "Pflastersteine", emoji: "🧱", tool: "draw-rect", geom: "polygon", basis: pricing.BasisArea, rate: 0, heightMm: 60, materialKey: "paving", color: "#a89a86"},
+	{typ: "stone_slabs", label: "Terrassenplatten", emoji: "⬛", tool: "draw-rect", geom: "polygon", basis: pricing.BasisArea, rate: 0, heightMm: 50, materialKey: "slab", color: "#8d8579"},
+	{typ: "gravel", label: "Kies", emoji: "🪨", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 0, heightMm: 60, materialKey: "gravel", color: "#b9b2a0"},
+	{typ: "concrete", label: "Beton", emoji: "⬜", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 0, heightMm: 80, materialKey: "concrete", color: "#9b958b"},
+	{typ: "wood_decking", label: "Holzterrasse", emoji: "🪵", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 0, heightMm: 120, materialKey: "wood", color: "#8c7252"},
+	{typ: "water", label: "Wasser", emoji: "💧", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 9000, heightMm: 400, materialKey: "water", color: "#2f86b8"},
 	// plant €/m²
 	{typ: "grass_low", label: "Grass (low)", emoji: "🌿", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 1000, heightMm: 50, materialKey: "grass", color: "#6f8f55"},
 	{typ: "grass_high", label: "Grass (high)", emoji: "🌾", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisArea, rate: 1400, heightMm: 120, materialKey: "grass", color: "#5e7544"},
@@ -61,10 +65,21 @@ var typeDefs = []typeDef{
 	// functional €/m
 	{typ: "path_tile", label: "Path", emoji: "🛤️", tool: "draw-line", geom: "path", basis: pricing.BasisPerimeter, rate: 6000, heightMm: 50, widthMm: 800, materialKey: "gravel", color: "#b9b2a0"},
 	{typ: "driveway_tile", label: "Driveway", emoji: "🛣️", tool: "draw-line", geom: "path", basis: pricing.BasisPerimeter, rate: 9000, heightMm: 60, widthMm: 3000, materialKey: "concrete", color: "#9b958b"},
-	{typ: "fence_panel", label: "Fence", emoji: "🚧", tool: "draw-line", geom: "fence", basis: pricing.BasisPerimeter, rate: 6000, heightMm: 1200, maxV: 2, color: "#8c7252"},
-	{typ: "gate_panel", label: "Gate", emoji: "🚪", tool: "draw-line", geom: "fence", basis: pricing.BasisPerimeter, rate: 25000, heightMm: 1400, maxV: 2, color: "#8c7252"},
-	{typ: "hedge_block", label: "Hedge", emoji: "🌳", tool: "draw-line", geom: "fence", basis: pricing.BasisPerimeter, rate: 4500, heightMm: 1000, materialKey: "hedge", color: "#3f5a36"},
-	{typ: "raised_garden_bed", label: "Raised bed", emoji: "🪴", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisPerimeter, rate: 5500, heightMm: 400, materialKey: "bed_soil", color: "#6a5440"},
+	// Zäune sind mehrteilige Polylinien (kein maxV); via assemblies bepreist.
+	{typ: "fence_panel", label: "Zaun (offen)", emoji: "🚧", tool: "draw-line", geom: "fence", basis: pricing.BasisPerimeter, rate: 0, heightMm: 1200, color: "#8c7252"},
+	{typ: "fence_privacy", label: "Zaun mit Sichtschutz", emoji: "🛡️", tool: "draw-line", geom: "fence", basis: pricing.BasisPerimeter, rate: 0, heightMm: 1400, color: "#7a6347"},
+	// Steinmauer: zaunähnliche Mauer mit Breite (path) + Stein-Optik.
+	{typ: "stone_wall", label: "Steinmauer", emoji: "🧱", tool: "draw-line", geom: "path", basis: pricing.BasisPerimeter, rate: 0, heightMm: 600, widthMm: 300, materialKey: "stone", color: "#8d8880"},
+	// Tor: einzelner Spann (maxV: 2); via assemblies bepreist.
+	{typ: "gate_panel", label: "Tor (einflügelig)", emoji: "🚪", tool: "draw-line", geom: "fence", basis: pricing.BasisPerimeter, rate: 0, heightMm: 1400, maxV: 2, color: "#8c7252"},
+	{typ: "gate_double", label: "Tor (zweiflügelig)", emoji: "🚪", tool: "draw-line", geom: "fence", basis: pricing.BasisPerimeter, rate: 0, heightMm: 1400, maxV: 2, color: "#8c7252"},
+	// Hecken: wie Zaun verlaufende, breite (path) Grünvolumen — je Pflanze ein Typ (€/m).
+	{typ: "hedge_block", label: "Hecke (Liguster)", emoji: "🌳", tool: "draw-line", geom: "path", basis: pricing.BasisPerimeter, rate: 4500, heightMm: 1000, widthMm: 500, materialKey: "hedge", color: "#3f5a36"},
+	{typ: "hedge_thuja", label: "Hecke (Thuja)", emoji: "🌲", tool: "draw-line", geom: "path", basis: pricing.BasisPerimeter, rate: 6000, heightMm: 1800, widthMm: 600, materialKey: "hedge", color: "#34492c"},
+	{typ: "hedge_buchs", label: "Hecke (Buchsbaum)", emoji: "🌳", tool: "draw-line", geom: "path", basis: pricing.BasisPerimeter, rate: 5500, heightMm: 600, widthMm: 400, materialKey: "hedge", color: "#46613a"},
+	{typ: "hedge_eibe", label: "Hecke (Eibe)", emoji: "🌲", tool: "draw-line", geom: "path", basis: pricing.BasisPerimeter, rate: 9000, heightMm: 1500, widthMm: 600, materialKey: "hedge", color: "#2f4827"},
+	{typ: "hedge_kirschlorbeer", label: "Hecke (Kirschlorbeer)", emoji: "🌳", tool: "draw-line", geom: "path", basis: pricing.BasisPerimeter, rate: 5000, heightMm: 1800, widthMm: 700, materialKey: "hedge", color: "#3c5a33"},
+	{typ: "raised_garden_bed", label: "Hochbeet", emoji: "🪴", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisPerimeter, rate: 5500, heightMm: 400, materialKey: "bed_soil", color: "#6a5440"},
 	// structure fixed €/block (drop, polygon footprint)
 	{typ: "shed", label: "Shed", emoji: "🏚️", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisFixed, rate: 180000, heightMm: 2200, form: "building", footW: 2000, footD: 1500, materialKey: "wood", color: "#cdc6b6"},
 	{typ: "garden_house", label: "Garden house", emoji: "🏡", tool: "draw-polygon", geom: "polygon", basis: pricing.BasisFixed, rate: 650000, heightMm: 2600, form: "building", footW: 3000, footD: 2500, materialKey: "brick", color: "#cdc6b6"},
@@ -87,6 +102,122 @@ var typeDefs = []typeDef{
 	{typ: "air_pool", label: "Air pool", emoji: "🛟", tool: "place-point", geom: "point", basis: "none", rate: 0, heightMm: 600, color: "#3f9fd0"},
 	{typ: "kids_slide", label: "Kids slide", emoji: "🛝", tool: "place-point", geom: "point", basis: "none", rate: 0, heightMm: 1200, color: "#e0b34f"},
 	{typ: "flower", label: "Flowers", emoji: "🌷", tool: "place-point", geom: "point", basis: "none", rate: 0, heightMm: 400, color: "#d46a8a"},
+}
+
+// ── Material library + assemblies (bill-of-materials) ────────────────────────
+//
+// A flooring or fence is not a single line: it is an assembly of components,
+// each drawing its unit rate from the shared material library (the price book).
+// The pricing engine expands every component into its own, geometry-derived
+// line — substrate volume from area, post count from length — so the dependency
+// (e.g. paving requires a gravel sub-base) is always priced AND visible.
+
+// matDef is one shared base material: a single source of truth for a unit rate.
+type matDef struct {
+	key, name, unit string
+	rate            int64 // cents per unit
+}
+
+// materialLib — shared price book. Rates are plausible DE values (adjustable).
+// Units: m2 surfaces, m3 bulk fills, m linear, each per piece.
+var materialLib = []matDef{
+	// surfaces
+	{"pflasterstein", "Pflasterstein", "m2", 4500},
+	{"terrassenplatte", "Terrassenplatte", "m2", 6000},
+	{"holzdiele", "Holzdiele", "m2", 7000},
+	{"beton_belag", "Beton (Ortbeton)", "m2", 5000},
+	{"kies_belag", "Kies (Deckschicht)", "m2", 2500},
+	{"rasen", "Rollrasen / Saat", "m2", 1200},
+	// sub-base / bedding (priced per m³ via layer_volume)
+	{"schotter", "Schotter (Tragschicht)", "m3", 4000},
+	{"splitt", "Splitt (Bettung)", "m3", 6000},
+	{"unterkonstruktion", "Unterkonstruktion", "m2", 2500},
+	{"mutterboden", "Mutterboden", "m3", 3000},
+	// fence / gate parts
+	{"zaunpaneel", "Zaunfeld", "m", 4500},
+	{"sichtschutzpaneel", "Sichtschutz-Element", "m", 8000},
+	{"zaunpfosten", "Zaunpfosten", "each", 2500},
+	{"fundamentbeton", "Punktfundament (Beton)", "each", 1500},
+	{"torfluegel", "Torflügel", "each", 25000},
+	{"torfluegel_double", "Torflügel (2-flügelig)", "each", 45000},
+	{"stein_mauer", "Mauerstein", "m", 15000},
+	{"mauer_fundament", "Streifenfundament", "m", 3000},
+}
+
+func libRate(key string) int64 {
+	for _, m := range materialLib {
+		if m.key == key {
+			return m.rate
+		}
+	}
+	panic("unknown material library key: " + key)
+}
+
+// comp is one assembly component: a labelled line drawing its rate from a
+// material-library key, with a basis + optional param (layer thickness / post
+// spacing in mm). The first component of an assembly is the primary surface.
+type comp struct {
+	label   string // German line label (shown in the estimate)
+	basis   pricing.Basis
+	mat     string // materialLib key
+	paramMm int
+}
+
+const postSpacingMm = 2500 // DE practice: 2.0–2.5 m between fence posts
+
+// assemblies — types NOT listed here keep the legacy single-rate behaviour.
+var assemblies = map[string][]comp{
+	"paving": {
+		{"Belag", pricing.BasisArea, "pflasterstein", 0},
+		{"Schotter-Tragschicht", pricing.BasisLayerVolume, "schotter", 200},
+		{"Splitt-Bettung", pricing.BasisLayerVolume, "splitt", 40},
+	},
+	"stone_slabs": {
+		{"Belag", pricing.BasisArea, "terrassenplatte", 0},
+		{"Schotter-Tragschicht", pricing.BasisLayerVolume, "schotter", 150},
+		{"Splitt-Bettung", pricing.BasisLayerVolume, "splitt", 40},
+	},
+	"wood_decking": {
+		{"Belag", pricing.BasisArea, "holzdiele", 0},
+		{"Unterkonstruktion", pricing.BasisArea, "unterkonstruktion", 0},
+		{"Schotter-Tragschicht", pricing.BasisLayerVolume, "schotter", 150},
+	},
+	"concrete": {
+		{"Belag", pricing.BasisArea, "beton_belag", 0},
+		{"Schotter-Tragschicht", pricing.BasisLayerVolume, "schotter", 150},
+	},
+	"gravel": {
+		{"Belag", pricing.BasisArea, "kies_belag", 0},
+		{"Schotter-Tragschicht", pricing.BasisLayerVolume, "schotter", 100},
+	},
+	"grass": {
+		{"Belag", pricing.BasisArea, "rasen", 0},
+		{"Mutterboden", pricing.BasisLayerVolume, "mutterboden", 100},
+	},
+	"fence_panel": {
+		{"Zaunfelder", pricing.BasisPerimeter, "zaunpaneel", 0},
+		{"Pfosten", pricing.BasisPostCount, "zaunpfosten", postSpacingMm},
+		{"Fundament", pricing.BasisPostCount, "fundamentbeton", postSpacingMm},
+	},
+	"fence_privacy": {
+		{"Sichtschutz-Elemente", pricing.BasisPerimeter, "sichtschutzpaneel", 0},
+		{"Pfosten", pricing.BasisPostCount, "zaunpfosten", postSpacingMm},
+		{"Fundament", pricing.BasisPostCount, "fundamentbeton", postSpacingMm},
+	},
+	"gate_panel": {
+		{"Torflügel", pricing.BasisFixed, "torfluegel", 0},
+		{"Pfosten", pricing.BasisPostCount, "zaunpfosten", postSpacingMm},
+		{"Fundament", pricing.BasisPostCount, "fundamentbeton", postSpacingMm},
+	},
+	"gate_double": {
+		{"Torflügel", pricing.BasisFixed, "torfluegel_double", 0},
+		{"Pfosten", pricing.BasisPostCount, "zaunpfosten", postSpacingMm},
+		{"Fundament", pricing.BasisPostCount, "fundamentbeton", postSpacingMm},
+	},
+	"stone_wall": {
+		{"Mauer", pricing.BasisPerimeter, "stein_mauer", 0},
+		{"Streifenfundament", pricing.BasisPerimeter, "mauer_fundament", 0},
+	},
 }
 
 func placementOf(category string) string {
@@ -134,7 +265,22 @@ func Build() Bundle {
 		},
 	}
 
-	// Generate catalog_types (all) + material/product/price/rule (priced only).
+	// Shared material library (price book): one material + material_price each.
+	// IDs are offset by 1000 so they never collide with per-type materials.
+	libMatID := map[string]string{}
+	for li, md := range materialLib {
+		id := oid(0x30, 1000+li)
+		libMatID[md.key] = id
+		b.Materials = append(b.Materials, Material{id, md.name, "material", md.unit, supSteinwerk})
+		b.Prices = append(b.Prices, MaterialPrice{oid(0x31, 1000+li), id, "", md.rate, md.unit, validFrom})
+	}
+
+	ruleSeq := 0
+	nextRuleID := func() string { ruleSeq++; return oid(0x41, ruleSeq) }
+
+	// Generate catalog_types (all) + products + rules. Assembly types expand into
+	// one rule per component (the bill of materials); other priced types keep a
+	// single material rule.
 	for i, e := range typeDefs {
 		cat := typeCategory[e.typ]
 		b.Types = append(b.Types, CatalogTypeRow{
@@ -144,18 +290,35 @@ func Build() Bundle {
 			MaxV: e.maxV, Form: e.form, MaterialKey: e.materialKey, Color: e.color,
 			Image: e.image, Sort: i,
 		})
-		if e.rate <= 0 {
+
+		comps, isAssembly := assemblies[e.typ]
+		if e.rate <= 0 && !isAssembly {
 			continue // unpriced (e.g. grill/car position markers)
 		}
-		matID := oid(0x30, i+1)
 		prodID := oid(0x40, i+1)
 		productID[e.typ] = prodID
+
+		if isAssembly {
+			// product references the primary (surface) component's material.
+			b.Products = append(b.Products, Product{prodID, libMatID[comps[0].mat], e.typ, e.typ})
+			for _, c := range comps {
+				b.Rules = append(b.Rules, Rule{
+					ID: nextRuleID(), Kind: "material", ProductID: prodID,
+					Component: c.label, Basis: c.basis, ParamMm: int64(c.paramMm),
+					RateCents: libRate(c.mat), ValidFrom: validFrom, Version: 1,
+				})
+			}
+			continue
+		}
+
+		// legacy single-component type.
+		matID := oid(0x30, i+1)
 		unit := unitFor(e.basis)
 		b.Materials = append(b.Materials, Material{matID, e.typ, cat, unit, supSteinwerk})
 		b.Products = append(b.Products, Product{prodID, matID, e.typ, e.typ})
 		b.Prices = append(b.Prices, MaterialPrice{oid(0x31, i+1), matID, "", e.rate, unit, validFrom})
 		b.Rules = append(b.Rules, Rule{
-			ID: oid(0x41, i+1), Kind: "material", ProductID: prodID,
+			ID: nextRuleID(), Kind: "material", ProductID: prodID,
 			Basis: e.basis, RateCents: e.rate, ValidFrom: validFrom, Version: 1,
 		})
 	}

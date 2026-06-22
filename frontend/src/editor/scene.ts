@@ -41,15 +41,18 @@ export type Category =
   | 'utility';
 
 export type GardenObjectType =
-  // ground (polygon zones, priced by area)
+  // ground (polygon zones, priced by area; floorings carry a sub-base assembly)
   | 'grass' | 'soil' | 'gravel' | 'concrete' | 'wood_decking' | 'water'
+  | 'paving' | 'stone_slabs'
   // structure (footprint blocks, priced fixed per block)
   | 'shed' | 'garden_house' | 'carport_single' | 'carport_double'
   | 'outdoor_living' | 'grill_station' | 'outdoor_kitchen' | 'dining_area'
   | 'pergola' | 'storage_utility' | 'toolbox_area' | 'compost_area' | 'pool'
   // functional (lines/zones, priced by length or perimeter)
-  | 'path_tile' | 'driveway_tile' | 'fence_panel' | 'gate_panel'
-  | 'hedge_block' | 'raised_garden_bed'
+  | 'path_tile' | 'driveway_tile' | 'fence_panel' | 'fence_privacy'
+  | 'stone_wall' | 'gate_panel' | 'gate_double'
+  | 'hedge_block' | 'hedge_thuja' | 'hedge_buchs' | 'hedge_eibe' | 'hedge_kirschlorbeer'
+  | 'raised_garden_bed'
   // plant (soft-fill zones, priced by area; tree/bush are point-placed props)
   | 'grass_low' | 'grass_high' | 'flower_bed' | 'shrub_area' | 'wild_meadow'
   | 'tree' | 'bush'

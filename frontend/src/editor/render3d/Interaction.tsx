@@ -8,8 +8,9 @@ import { worldToModel } from './coords';
 import { snapPoint } from '../edit/snapManager';
 import { constrainToAngle } from '@/geometry/snap';
 import { coincidentVertices, groupByObject } from '../edit/weld';
-import { translateGeometry, rotateGeometry, centroidOf, setVertices, geometryVertices, closestSegment } from '../factory';
+import { translateGeometry, rotateGeometry, centroidOf, setVertices, geometryVertices, closestSegment, polygonEdge, moveEdge } from '../factory';
 import { pickInRect } from '@/geometry/hittest';
+import { mm } from '../scene';
 import type { Geometry, Point, SceneState } from '../scene';
 
 const GROUND = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -40,12 +41,15 @@ export function Interaction() {
   useEffect(() => {
     const el = gl.domElement;
     const drag = {
-      mode: 'none' as 'none' | 'move' | 'rotate' | 'vertex' | 'marquee',
+      mode: 'none' as 'none' | 'move' | 'rotate' | 'vertex' | 'edge' | 'marquee',
       start: { x: 0, y: 0 } as Point,
       center: { x: 0, y: 0 } as Point,
       startAngle: 0,
       marqueeAdditive: false,
       origins: [] as GeomUpdate[],
+      // edge-resize state: the object whose side is dragged, its original
+      // geometry, the edge index and that edge's outward unit normal.
+      edge: null as { id: string; geometry: Geometry; index: number; nx: number; ny: number } | null,
       // vertex-edit state: per welded object, its original geometry + the
       // vertex indices that move together (coincident vertices across objects).
       weld: [] as { id: string; geometry: Geometry; indices: number[] }[],
@@ -100,6 +104,7 @@ export function Interaction() {
     // then the top-most object. Lets vertex editing take precedence over move.
     type Hit =
       | { kind: 'vertex'; id: string; index: number }
+      | { kind: 'edge'; id: string; index: number }
       | { kind: 'rotate' }
       | { kind: 'object'; id: string };
     const pickHit = (e: PointerEvent | MouseEvent): Hit | null => {
@@ -110,6 +115,8 @@ export function Interaction() {
         while (o) {
           if (o.userData?.vertexHandle)
             return { kind: 'vertex', id: o.userData.objectId as string, index: o.userData.vertexIndex as number };
+          if (o.userData?.edgeHandle)
+            return { kind: 'edge', id: o.userData.objectId as string, index: o.userData.edgeIndex as number };
           if (o.userData?.rotateHandle) return { kind: 'rotate' };
           if (o.userData?.objectId) return { kind: 'object', id: o.userData.objectId as string };
           o = o.parent;
@@ -146,7 +153,12 @@ export function Interaction() {
         s.extendAddPoint(m);
         return;
       }
-      if (s.tool.kind === 'draw-polygon' || s.tool.kind === 'draw-line' || s.tool.kind === 'draw-boundary') {
+      if (
+        s.tool.kind === 'draw-polygon' ||
+        s.tool.kind === 'draw-rect' ||
+        s.tool.kind === 'draw-line' ||
+        s.tool.kind === 'draw-boundary'
+      ) {
         s.draftAddPoint(m);
         return;
       }
@@ -164,6 +176,16 @@ export function Interaction() {
       if (hit?.kind === 'vertex') {
         const obj = s.scene.objects[hit.id];
         if (!isEditable(s.scene, hit.id)) return; // locked object/layer → not vertex-editable
+        // Ctrl/Cmd + drag on a point → rotate the selection about its centroid.
+        if ((e.ctrlKey || e.metaKey) && s.scene.selection.length) {
+          const origins = selectionOrigins();
+          drag.mode = 'rotate';
+          drag.origins = origins;
+          drag.center = centroidOf(origins.map((o) => o.geometry));
+          drag.startAngle = Math.atan2(m.y - drag.center.y, m.x - drag.center.x);
+          el.setPointerCapture(e.pointerId);
+          return;
+        }
         const at = obj && obj.geometry.kind !== 'point' ? geometryVertices(obj.geometry)[hit.index] : null;
         if (obj && at) {
           // Move every vertex coincident with this one, across all objects.
@@ -176,6 +198,18 @@ export function Interaction() {
           }));
           drag.weldIds = new Set(groups.keys());
           drag.vPrimary = { id: hit.id, index: hit.index };
+          el.setPointerCapture(e.pointerId);
+        }
+        return;
+      }
+      if (hit?.kind === 'edge') {
+        if (!isEditable(s.scene, hit.id)) return; // locked → not resizable
+        const geom = s.scene.objects[hit.id]?.geometry;
+        const e0 = geom ? polygonEdge(geom, hit.index) : null;
+        if (geom && e0) {
+          drag.mode = 'edge';
+          drag.start = m;
+          drag.edge = { id: hit.id, geometry: geom, index: hit.index, nx: e0.nx, ny: e0.ny };
           el.setPointerCapture(e.pointerId);
         }
         return;
@@ -229,6 +263,49 @@ export function Interaction() {
       return { updates, delta };
     };
 
+    const MIN_DIM_MM = 250; // a side can't be resized below 25 cm
+    const BOUNDARY_STICKY_MM = 700; // property line grabs the dragged edge from further away
+    // Resize the dragged edge: move it along its normal by the cursor's
+    // perpendicular travel, sticky-snapped to grid + neighbours (not itself) and
+    // — extra sticky — flush to a parallel property-boundary line; clamped so the
+    // opposite (anchored) side keeps a minimum gap.
+    const computeEdge = (m: Point): { geometry: Geometry; snapped: Point } | null => {
+      const ed = drag.edge;
+      if (!ed || ed.geometry.kind !== 'polygon') return null;
+      const sc = useEditor.getState().scene;
+      const ring = ed.geometry.ring;
+      const n = ring.length;
+      const a = ring[ed.index], b = ring[(ed.index + 1) % n];
+      const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+      const dPerp = (m.x - drag.start.x) * ed.nx + (m.y - drag.start.y) * ed.ny;
+      const desired = { x: mm(midX + ed.nx * dPerp), y: mm(midY + ed.ny * dPerp) } as Point;
+      const snapped = snapPoint(sc, desired, { excludeIds: new Set([ed.id]) }).point;
+      let dn = (snapped.x - midX) * ed.nx + (snapped.y - midY) * ed.ny;
+      // Extra-sticky to the property boundary: align the dragged edge flush onto
+      // a (near-)parallel boundary segment when within BOUNDARY_STICKY_MM.
+      const bring = sc.site.boundary.ring;
+      let bestAlign: number | null = null;
+      for (let i = 0; i < bring.length; i++) {
+        const q1 = bring[i], q2 = bring[(i + 1) % bring.length];
+        const el2 = Math.hypot(q2.x - q1.x, q2.y - q1.y) || 1;
+        // parallel to the dragged edge ⇔ boundary direction ⟂ edge normal
+        if (Math.abs(((q2.x - q1.x) / el2) * ed.nx + ((q2.y - q1.y) / el2) * ed.ny) > 0.09) continue;
+        const dnAlign = (q1.x - midX) * ed.nx + (q1.y - midY) * ed.ny;
+        if (Math.abs(dnAlign - dPerp) <= BOUNDARY_STICKY_MM &&
+            (bestAlign === null || Math.abs(dnAlign - dPerp) < Math.abs(bestAlign - dPerp))) {
+          bestAlign = dnAlign;
+        }
+      }
+      if (bestAlign !== null) dn = bestAlign;
+      const oi = (ed.index + 2) % n; // opposite (anchored) edge
+      const oa = ring[oi], ob = ring[(oi + 1) % n];
+      const oppMidX = (oa.x + ob.x) / 2, oppMidY = (oa.y + ob.y) / 2;
+      const origDim = Math.abs((midX - oppMidX) * ed.nx + (midY - oppMidY) * ed.ny);
+      if (origDim + dn < MIN_DIM_MM) dn = MIN_DIM_MM - origDim;
+      const finalSnapped = { x: mm(midX + ed.nx * dn), y: mm(midY + ed.ny * dn) } as Point;
+      return { geometry: moveEdge(ed.geometry, ed.index, dn), snapped: finalSnapped };
+    };
+
     const onMove = (e: PointerEvent) => {
       if (right.down && !right.moved) {
         if (Math.hypot(e.clientX - right.sx, e.clientY - right.sy) > RIGHT_DRAG_PX)
@@ -244,6 +321,16 @@ export function Interaction() {
         s.transientSetGeometry(
           drag.weld.map((w) => ({ id: w.id, geometry: setVertices(w.geometry, w.indices, vm) })),
         );
+        return;
+      }
+      if (drag.mode === 'edge' && drag.edge) {
+        const raw = groundModel(e, new Set([drag.edge.id]));
+        if (!raw) return;
+        const res = computeEdge(raw);
+        if (res) {
+          s.setHoverSnap(res.snapped);
+          s.transientSetGeometry([{ id: drag.edge.id, geometry: res.geometry }]);
+        }
         return;
       }
       const m = groundModel(e);
@@ -320,6 +407,20 @@ export function Interaction() {
         drag.vPrimary = null;
         return;
       }
+      if (drag.mode === 'edge' && drag.edge) {
+        const ed = drag.edge;
+        const raw = groundModel(e, new Set([ed.id]));
+        const original = [{ id: ed.id, geometry: ed.geometry }];
+        const res = raw ? computeEdge(raw) : null;
+        if (res && JSON.stringify(res.geometry) !== JSON.stringify(ed.geometry)) {
+          s.commitGeometry(original, [{ id: ed.id, geometry: res.geometry }], 'Kante anpassen');
+        } else {
+          s.transientSetGeometry(original);
+        }
+        drag.mode = 'none';
+        drag.edge = null;
+        return;
+      }
       const m = groundModel(e);
       if (m && drag.origins.length) {
         if (drag.mode === 'move') {
@@ -349,7 +450,12 @@ export function Interaction() {
         s.endExtend();
         return;
       }
-      if (s.tool.kind === 'draw-polygon' || s.tool.kind === 'draw-line' || s.tool.kind === 'draw-boundary') {
+      if (
+        s.tool.kind === 'draw-polygon' ||
+        s.tool.kind === 'draw-rect' ||
+        s.tool.kind === 'draw-line' ||
+        s.tool.kind === 'draw-boundary'
+      ) {
         s.draftFinish();
         return;
       }

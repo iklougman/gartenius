@@ -7,7 +7,7 @@
 import type { Basis } from '@/pricing/engine';
 import type { Category, GardenObjectType, GeometryKind } from './scene';
 
-export type ToolKind = 'select' | 'pan' | 'draw-polygon' | 'draw-line' | 'place-point' | 'drop' | 'draw-boundary';
+export type ToolKind = 'select' | 'pan' | 'draw-polygon' | 'draw-rect' | 'draw-line' | 'place-point' | 'drop' | 'draw-boundary';
 
 export interface TypeMeta {
   type: GardenObjectType;
@@ -44,12 +44,18 @@ export interface TypeMeta {
 const m = (t: TypeMeta): [GardenObjectType, TypeMeta] => [t.type, t];
 
 export const TYPES: Record<GardenObjectType, TypeMeta> = Object.fromEntries([
-  // ── ground (polygon zones, €/m²) ──
+  // ── Boden (ground, polygon zones, €/m²) ──
+  // Hard/soft floorings carry a mandatory sub-base assembly (priced server-side
+  // via component rules: surface + Schotter-Tragschicht + Splitt-Bettung, …).
   m({ type: 'grass', category: 'ground', label: 'Rasen', emoji: '🌱', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.04, materialKey: 'grass' }),
   m({ type: 'soil', category: 'ground', label: 'Mutterboden', emoji: '🟫', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.04, materialKey: 'soil' }),
+  // Pflaster/Platten werden als Rechteck-Feld gesetzt (kein Lasso) und in 3D als
+  // echtes Plattenraster dargestellt.
+  m({ type: 'paving', category: 'ground', label: 'Pflastersteine', emoji: '🧱', tool: 'draw-rect', geometryKind: 'polygon', basis: 'area', height: 0.06, materialKey: 'paving' }),
+  m({ type: 'stone_slabs', category: 'ground', label: 'Terrassenplatten', emoji: '⬛', tool: 'draw-rect', geometryKind: 'polygon', basis: 'area', height: 0.05, materialKey: 'slab' }),
   m({ type: 'gravel', category: 'ground', label: 'Kies', emoji: '🪨', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.06, materialKey: 'gravel' }),
   m({ type: 'concrete', category: 'ground', label: 'Beton', emoji: '⬜', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.08, materialKey: 'concrete' }),
-  m({ type: 'wood_decking', category: 'ground', label: 'Holzdeck', emoji: '🪵', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.12, materialKey: 'wood' }),
+  m({ type: 'wood_decking', category: 'ground', label: 'Holzterrasse', emoji: '🪵', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.12, materialKey: 'wood' }),
   m({ type: 'water', category: 'ground', label: 'Wasser', emoji: '💧', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'area', height: 0.4, materialKey: 'water' }),
 
   // ── structure (footprint blocks, fixed €/block) ──
@@ -70,9 +76,20 @@ export const TYPES: Record<GardenObjectType, TypeMeta> = Object.fromEntries([
   // ── functional (lines / framed zones, €/m) ──
   m({ type: 'path_tile', category: 'functional', label: 'Weg', emoji: '🛤️', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 0.05, widthMm: 800 }),
   m({ type: 'driveway_tile', category: 'functional', label: 'Einfahrt', emoji: '🛣️', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 0.06, widthMm: 3000 }),
-  m({ type: 'fence_panel', category: 'functional', label: 'Zaun', emoji: '🚧', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.2 }),
-  m({ type: 'gate_panel', category: 'functional', label: 'Tor', emoji: '🚪', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.4, maxVertices: 2 }),
-  m({ type: 'hedge_block', category: 'functional', label: 'Hecke', emoji: '🌳', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.0 }),
+  // Zäune sind mehrteilige Polylinien (kein maxVertices → mehrere Stützpunkte).
+  m({ type: 'fence_panel', category: 'functional', label: 'Zaun (offen)', emoji: '🚧', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.2 }),
+  m({ type: 'fence_privacy', category: 'functional', label: 'Zaun mit Sichtschutz', emoji: '🛡️', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.4, color: '#7a6347' }),
+  // Steinmauer: zaunähnliche, mehrteilige Mauer mit Breite + Stein-Optik.
+  m({ type: 'stone_wall', category: 'functional', label: 'Steinmauer', emoji: '🧱', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 0.6, widthMm: 300, materialKey: 'stone' }),
+  // Tor: ein einzelner Spann (maxVertices: 2), nur auf Zaun/Grenze platzierbar.
+  m({ type: 'gate_panel', category: 'functional', label: 'Tor (einflügelig)', emoji: '🚪', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.4, maxVertices: 2 }),
+  m({ type: 'gate_double', category: 'functional', label: 'Tor (zweiflügelig)', emoji: '🚪', tool: 'draw-line', geometryKind: 'fence', basis: 'perimeter', height: 1.4, maxVertices: 2 }),
+  // Hecken: wie Zaun verlaufende, breite (path) Grünvolumen — je Pflanze ein Typ.
+  m({ type: 'hedge_block', category: 'functional', label: 'Hecke (Liguster)', emoji: '🌳', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 1.0, widthMm: 500, materialKey: 'hedge' }),
+  m({ type: 'hedge_thuja', category: 'functional', label: 'Hecke (Thuja)', emoji: '🌲', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 1.8, widthMm: 600, materialKey: 'hedge' }),
+  m({ type: 'hedge_buchs', category: 'functional', label: 'Hecke (Buchsbaum)', emoji: '🌳', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 0.6, widthMm: 400, materialKey: 'hedge' }),
+  m({ type: 'hedge_eibe', category: 'functional', label: 'Hecke (Eibe)', emoji: '🌲', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 1.5, widthMm: 600, materialKey: 'hedge' }),
+  m({ type: 'hedge_kirschlorbeer', category: 'functional', label: 'Hecke (Kirschlorbeer)', emoji: '🌳', tool: 'draw-line', geometryKind: 'path', basis: 'perimeter', height: 1.8, widthMm: 700, materialKey: 'hedge' }),
   m({ type: 'raised_garden_bed', category: 'functional', label: 'Hochbeet', emoji: '🪴', tool: 'draw-polygon', geometryKind: 'polygon', basis: 'perimeter', height: 0.4 }),
 
   // ── plant (soft-fill zones, €/m²) ──

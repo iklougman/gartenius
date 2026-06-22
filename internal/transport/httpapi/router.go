@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -23,7 +25,8 @@ func NewRouter(h *Handler, authn Authenticator) http.Handler {
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
-	r.Use(cors)
+	r.Use(newRateLimiter(2, 120).middleware) // ~120 req/s burst, refilling 2/s per IP
+	r.Use(cors(allowedOrigins()))
 
 	// Public
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -59,23 +62,66 @@ func NewRouter(h *Handler, authn Authenticator) http.Handler {
 	return r
 }
 
-// cors is a permissive dev CORS middleware so the browser editor (a different
-// origin in dev) can call the API. Auth is via bearer token, not cookies, so a
-// wildcard origin is safe. In production, replace with an allow-list.
-func cors(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origin := r.Header.Get("Origin")
-		if origin != "" {
-			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Set("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
-			w.Header().Set("Access-Control-Max-Age", "600")
+// allowedOrigins reads the production CORS/WS allow-list from ALLOWED_ORIGINS
+// (comma-separated, e.g. "https://gartenius.de,https://www.gartenius.de"). When
+// empty (local dev), CORS reflects any origin — auth is bearer-token, not
+// cookies, so that's acceptable for dev only.
+func allowedOrigins() []string {
+	raw := strings.TrimSpace(os.Getenv("ALLOWED_ORIGINS"))
+	if raw == "" {
+		return nil
+	}
+	var out []string
+	for _, o := range strings.Split(raw, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			out = append(out, o)
 		}
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
+	}
+	return out
+}
+
+// originHostPatterns converts allow-list origins ("https://gartenius.de") into
+// host patterns ("gartenius.de") for coder/websocket's OriginPatterns. Empty →
+// nil, so Accept falls back to its default same-origin check.
+func originHostPatterns(origins []string) []string {
+	if len(origins) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(origins))
+	for _, o := range origins {
+		h := o
+		if i := strings.Index(h, "://"); i >= 0 {
+			h = h[i+3:]
 		}
-		next.ServeHTTP(w, r)
-	})
+		if h = strings.TrimSuffix(h, "/"); h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// cors echoes CORS headers. With a non-empty allow-list, only listed origins are
+// permitted (production); with an empty list it reflects any origin (dev).
+func cors(allow []string) func(http.Handler) http.Handler {
+	allowed := make(map[string]bool, len(allow))
+	for _, o := range allow {
+		allowed[o] = true
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			origin := r.Header.Get("Origin")
+			if origin != "" && (len(allowed) == 0 || allowed[origin]) {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Set("Vary", "Origin")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+				w.Header().Set("Access-Control-Max-Age", "600")
+			}
+			if r.Method == http.MethodOptions {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

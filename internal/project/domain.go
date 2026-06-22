@@ -57,7 +57,12 @@ func (c Command) MarshalJSON() ([]byte, error) {
 	if len(c.Raw) > 0 {
 		return c.Raw, nil
 	}
-	return []byte(`{"id":"` + c.ID + `","type":"` + c.Type + `","label":"` + c.Label + `"}`), nil
+	// Marshal a struct so id/type/label are properly escaped (no hand-built JSON).
+	return json.Marshal(struct {
+		ID    string `json:"id"`
+		Type  string `json:"type"`
+		Label string `json:"label"`
+	}{c.ID, c.Type, c.Label})
 }
 
 // LoggedCommand is a command as persisted, with its assigned per-project seq.

@@ -219,8 +219,10 @@ CREATE TABLE catalog_versions (
 CREATE TABLE price_rules (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   product_id  UUID NOT NULL REFERENCES products(id),
-  basis       TEXT NOT NULL CHECK (basis IN ('unit','area','perimeter','volume','fixed')),
+  basis       TEXT NOT NULL CHECK (basis IN ('unit','area','perimeter','volume','fixed','layer_volume','post_count')),
   rate_cents  BIGINT NOT NULL CHECK (rate_cents >= 0),
+  component   TEXT NOT NULL DEFAULT '',           -- assembly part (e.g. tragschicht, pfosten); '' = single-line
+  param_mm    BIGINT NOT NULL DEFAULT 0,          -- basis param: layer thickness (layer_volume) / post spacing (post_count)
   region_code TEXT,
   season      TEXT,
   valid_from  DATE NOT NULL,
@@ -248,8 +250,10 @@ CREATE TABLE labor_rules (
   id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   product_id    UUID NOT NULL REFERENCES products(id),
   task          TEXT NOT NULL,                  -- installation|excavation|prep
-  basis         TEXT NOT NULL CHECK (basis IN ('unit','area','perimeter','volume','fixed')),
+  basis         TEXT NOT NULL CHECK (basis IN ('unit','area','perimeter','volume','fixed','layer_volume','post_count')),
   rate_cents    BIGINT NOT NULL CHECK (rate_cents >= 0),
+  component     TEXT NOT NULL DEFAULT '',        -- assembly part discriminator (mirrors price_rules)
+  param_mm      BIGINT NOT NULL DEFAULT 0,       -- basis param (layer thickness / post spacing)
   region_code   TEXT,
   contractor_id UUID REFERENCES contractors(id),
   season        TEXT,

@@ -40,6 +40,18 @@ function ringPerimeterMm(ring: Point[], closed: boolean): number {
   return total;
 }
 
+/** Length (mm, rounded) of each edge of a closed ring (edge i = vertex i→i+1). */
+export function edgeLengthsMm(ring: Point[]): number[] {
+  const n = ring.length;
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % n];
+    out.push(Math.round(Math.hypot(b.x - a.x, b.y - a.y)));
+  }
+  return out;
+}
+
 /**
  * Measure any geometry. Pure. Depth (for volume) is passed in from the
  * object's parametric profile because geometry alone can't know it.

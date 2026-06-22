@@ -11,6 +11,7 @@ import (
 	"github.com/lawn-rider/backend/internal/platform/auth"
 	"github.com/lawn-rider/backend/internal/project"
 	"github.com/lawn-rider/backend/internal/quote"
+	"github.com/lawn-rider/backend/internal/scene"
 )
 
 // Handler holds dependencies for the API. catalog/quote are optional (nil in
@@ -39,6 +40,10 @@ func (h *Handler) createProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Name == "" || req.RegionCode == "" {
 		writeErr(w, http.StatusBadRequest, "invalid_request", "name and regionCode are required")
+		return
+	}
+	if len(req.Name) > 200 || len(req.RegionCode) > 32 {
+		writeErr(w, http.StatusBadRequest, "invalid_request", "name or regionCode too long")
 		return
 	}
 	st, err := h.svc.Create(r.Context(), p.Subject, req.Name, req.RegionCode)
@@ -152,6 +157,10 @@ func (h *Handler) catalogBundle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	region := r.URL.Query().Get("region")
+	if len(region) > 32 {
+		writeErr(w, http.StatusBadRequest, "invalid_request", "region too long")
+		return
+	}
 	b, err := h.catalog.Bundle(r.Context(), region)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "internal", "failed to load catalog")
@@ -189,6 +198,14 @@ func (h *Handler) getQuote(w http.ResponseWriter, r *http.Request) {
 	}
 	q, err := h.quote.Get(r.Context(), chi.URLParam(r, "quoteId"))
 	if err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", "quote not found")
+		return
+	}
+	// Authorize against the quote's project: a quote is only visible to the
+	// owner of the project it prices (prevents IDOR via quoteId enumeration).
+	p, _ := auth.FromContext(r.Context())
+	if err := h.svc.Authorize(r.Context(), q.ProjectID, p.Subject); err != nil {
+		// Don't reveal existence to non-owners — return 404, not 403.
 		writeErr(w, http.StatusNotFound, "not_found", "quote not found")
 		return
 	}
@@ -243,6 +260,8 @@ func writeServiceErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, "version_conflict", err.Error())
 	case errors.Is(err, project.ErrSeqNotReachable):
 		writeErr(w, http.StatusBadRequest, "seq_not_reachable", err.Error())
+	case errors.Is(err, scene.ErrSceneTooLarge):
+		writeErr(w, http.StatusBadRequest, "scene_too_large", "scene document exceeds size limits")
 	default:
 		writeErr(w, http.StatusInternalServerError, "internal", "unexpected error")
 	}

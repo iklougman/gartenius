@@ -35,6 +35,8 @@ func main() {
 		Addr:              addr,
 		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second, // reap idle keep-alive conns (Slowloris)
+		MaxHeaderBytes:    1 << 20,           // 1 MiB header cap
 		// No WriteTimeout: it would break long-lived WebSocket streams.
 	}
 

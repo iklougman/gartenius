@@ -6,8 +6,21 @@ package scene
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 )
+
+// Resource bounds — reject pathological documents so autosave/quote can't be
+// used to exhaust the DB (huge re-materialize) or overflow pricing int64 math.
+const (
+	maxObjects        = 20000         // per scene
+	maxVerticesPerGeo = 10000         // ring + vertices of one geometry
+	maxCoordMm        = 1_000_000_000 // |x|,|y| ≤ 1000 km in mm
+	maxMeasureMm      = int64(1e15)   // bounds area/length magnitudes
+)
+
+// ErrSceneTooLarge is returned when a scene document exceeds the resource bounds.
+var ErrSceneTooLarge = errors.New("scene: document exceeds size limits")
 
 // Attributes mirror the client ObjectAttributes (material/quality/maintenance).
 type Attributes struct {
@@ -18,18 +31,18 @@ type Attributes struct {
 
 // Object is one parsed garden object with its coordinates + derived position.
 type Object struct {
-	ID           string
-	LayerID      string
-	Category     string
-	Type         string
-	GeometryKind string
-	Geometry     json.RawMessage // full coordinates (mm)
-	Attributes   Attributes
+	ID            string
+	LayerID       string
+	Category      string
+	Type          string
+	GeometryKind  string
+	Geometry      json.RawMessage // full coordinates (mm)
+	Attributes    Attributes
 	AttributesRaw json.RawMessage
-	ProductID    string
-	RotationMdeg int
-	Locked       bool
-	ZIndex       int
+	ProductID     string
+	RotationMdeg  int
+	Locked        bool
+	ZIndex        int
 	// derived measurements (mm)
 	AreaMm2 int64
 	// NetAreaMm2 is the billable area after overlap subtraction (regions covered
@@ -92,6 +105,9 @@ func Parse(raw []byte) ([]Object, error) {
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return nil, err
 	}
+	if len(d.Objects) > maxObjects || len(d.Order) > maxObjects {
+		return nil, ErrSceneTooLarge
+	}
 	order := d.Order
 	if len(order) == 0 {
 		for id := range d.Objects {
@@ -104,6 +120,9 @@ func Parse(raw []byte) ([]Object, error) {
 		ro, ok := d.Objects[id]
 		if !ok {
 			continue
+		}
+		if err := validateRawObject(ro); err != nil {
+			return nil, err
 		}
 		geomJSON, _ := json.Marshal(ro.Geometry)
 		var attrs Attributes
@@ -137,6 +156,51 @@ func Parse(raw []byte) ([]Object, error) {
 		})
 	}
 	return out, nil
+}
+
+// validateRawObject enforces per-object vertex/coordinate/measure bounds.
+func validateRawObject(ro rawObject) error {
+	if len(ro.Geometry.Ring)+len(ro.Geometry.Vertices) > maxVerticesPerGeo {
+		return ErrSceneTooLarge
+	}
+	chk := func(p point) error {
+		if p.X > maxCoordMm || p.X < -maxCoordMm || p.Y > maxCoordMm || p.Y < -maxCoordMm {
+			return ErrSceneTooLarge
+		}
+		return nil
+	}
+	for _, p := range ro.Geometry.Ring {
+		if err := chk(p); err != nil {
+			return err
+		}
+	}
+	for _, p := range ro.Geometry.Vertices {
+		if err := chk(p); err != nil {
+			return err
+		}
+	}
+	if ro.Geometry.At != nil {
+		if err := chk(*ro.Geometry.At); err != nil {
+			return err
+		}
+	}
+	m := ro.Measure
+	net := int64(0)
+	if m.NetAreaMm2 != nil {
+		net = *m.NetAreaMm2
+	}
+	if absI64(m.AreaMm2) > maxMeasureMm || absI64(net) > maxMeasureMm ||
+		absI64(m.PerimeterMm) > maxMeasureMm || absI64(m.LengthMm) > maxMeasureMm {
+		return ErrSceneTooLarge
+	}
+	return nil
+}
+
+func absI64(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 func centroid(g rawGeometry) (int64, int64) {

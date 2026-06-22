@@ -100,17 +100,17 @@ func Insert(ctx context.Context, db Execer) error {
 		switch r.Kind {
 		case "material":
 			if err := db.Exec(ctx,
-				`INSERT INTO price_rules (id, product_id, basis, rate_cents, region_code, season, valid_from, valid_to, priority)
-				 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING`,
-				r.ID, r.ProductID, string(r.Basis), r.RateCents, text(r.Region),
+				`INSERT INTO price_rules (id, product_id, basis, component, param_mm, rate_cents, region_code, season, valid_from, valid_to, priority)
+				 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO NOTHING`,
+				r.ID, r.ProductID, string(r.Basis), r.Component, r.ParamMm, r.RateCents, text(r.Region),
 				text(r.Season), r.ValidFrom, tptr(r.ValidTo), r.Priority); err != nil {
 				return wrap("price_rules", err)
 			}
 		case "labor":
 			if err := db.Exec(ctx,
-				`INSERT INTO labor_rules (id, product_id, task, basis, rate_cents, region_code, contractor_id, season, valid_from, valid_to, priority)
-				 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO NOTHING`,
-				r.ID, r.ProductID, r.Task, string(r.Basis), r.RateCents, text(r.Region),
+				`INSERT INTO labor_rules (id, product_id, task, basis, component, param_mm, rate_cents, region_code, contractor_id, season, valid_from, valid_to, priority)
+				 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (id) DO NOTHING`,
+				r.ID, r.ProductID, r.Task, string(r.Basis), r.Component, r.ParamMm, r.RateCents, text(r.Region),
 				text(r.Contractor), text(r.Season), r.ValidFrom, tptr(r.ValidTo), r.Priority); err != nil {
 				return wrap("labor_rules", err)
 			}

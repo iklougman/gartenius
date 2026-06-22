@@ -413,6 +413,56 @@ export function rectRing(wMm: number, hMm: number, ox = 0, oy = 0): Point[] {
   ];
 }
 
+/** True for a polygon with exactly 4 vertices (a rectangle-like quad). */
+export function isRectPolygon(geom: Geometry): boolean {
+  return geom.kind === 'polygon' && geom.ring.length === 4;
+}
+
+export interface PolygonEdge {
+  a: Point;
+  b: Point;
+  /** Unit normal pointing OUTWARD (away from the polygon centroid). */
+  nx: number;
+  ny: number;
+}
+
+/** Edge `i` of a polygon (between vertex i and (i+1)%n) with its outward normal. */
+export function polygonEdge(geom: Geometry, i: number): PolygonEdge | null {
+  if (geom.kind !== 'polygon') return null;
+  const ring = geom.ring;
+  const n = ring.length;
+  if (i < 0 || i >= n) return null;
+  const a = ring[i];
+  const b = ring[(i + 1) % n];
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  let nx = -(b.y - a.y) / len; // perpendicular to the edge direction
+  let ny = (b.x - a.x) / len;
+  let cx = 0, cy = 0;
+  for (const p of ring) { cx += p.x; cy += p.y; }
+  cx /= n; cy /= n;
+  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny; } // orient outward
+  return { a, b, nx, ny };
+}
+
+/**
+ * Move polygon edge `i` outward by `dnMm` along its normal — shifts BOTH of the
+ * edge's vertices, so the opposite side stays anchored (a rectangle stays
+ * rectangular). No-op for non-polygons.
+ */
+export function moveEdge(geom: Geometry, i: number, dnMm: number): Geometry {
+  if (geom.kind !== 'polygon') return geom;
+  const e = polygonEdge(geom, i);
+  if (!e) return geom;
+  const n = geom.ring.length;
+  const i2 = (i + 1) % n;
+  const dx = e.nx * dnMm, dy = e.ny * dnMm;
+  const ring = geom.ring.map((p, idx) =>
+    idx === i || idx === i2 ? { x: mm(p.x + dx), y: mm(p.y + dy) } : p,
+  );
+  return { ...geom, ring };
+}
+
 /** Centroid (mm) of a set of objects' vertices. */
 export function centroidOf(geoms: Geometry[]): Point {
   let sx = 0;

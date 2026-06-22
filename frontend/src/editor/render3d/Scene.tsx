@@ -11,9 +11,9 @@ import { VertexHandles } from './VertexHandles';
 import { Interaction } from './Interaction';
 import { worldX, worldZ, ringCentroidWorld } from './coords';
 import { mat } from './materials';
-import { centroidOf, geometryVertices } from '../factory';
+import { centroidOf, geometryVertices, isRectPolygon } from '../factory';
 import { metaFor } from '../catalog';
-import { fmtArea, fmtLength } from '@/geometry/measure';
+import { fmtArea, fmtLength, edgeLengthsMm } from '@/geometry/measure';
 import type { GardenObject, Mm, Point } from '../scene';
 
 export function Scene() {
@@ -142,6 +142,11 @@ export function Scene() {
       {scene.selection.map((id) => scene.objects[id]).filter(Boolean).map((o) => (
         <DimLabel key={o!.id} obj={o!} />
       ))}
+
+      {/* per-side length labels for selected rectangle-like objects */}
+      {scene.selection.map((id) => scene.objects[id]).filter(Boolean).map((o) =>
+        isRectPolygon(o!.geometry) ? <SideLabels key={`s${o!.id}`} obj={o!} /> : null,
+      )}
 
       {/* rotate gizmo: drag the ring to rotate the selection (15° snap, Shift = free) */}
       {tool.kind === 'select' && scene.selection.length > 0 && (
@@ -309,6 +314,40 @@ const dimTagStyle: React.CSSProperties = {
   fontFamily: 'ui-monospace, monospace',
   whiteSpace: 'nowrap',
 };
+
+// Small live length label on each side of a rectangle-like polygon (analogous to
+// the central area label), placed at each edge midpoint.
+function SideLabels({ obj }: { obj: GardenObject }) {
+  const ring = (obj.geometry as { ring: Point[] }).ring;
+  const lengths = edgeLengthsMm(ring);
+  return (
+    <>
+      {ring.map((a, i) => {
+        const b = ring[(i + 1) % ring.length];
+        const mx = (worldX(a) + worldX(b)) / 2;
+        const mz = (worldZ(a) + worldZ(b)) / 2;
+        return (
+          <Html key={i} position={[mx, 0.22, mz]} center distanceFactor={16} occlude={false} style={{ pointerEvents: 'none' }}>
+            <div
+              style={{
+                background: 'rgba(20,30,40,0.82)',
+                color: '#dceaf5',
+                border: '1px solid #345064',
+                borderRadius: 5,
+                padding: '1px 5px',
+                fontSize: 11,
+                fontFamily: 'ui-monospace, monospace',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {fmtLength(lengths[i] as Mm)}
+            </div>
+          </Html>
+        );
+      })}
+    </>
+  );
+}
 
 function DimLabel({ obj }: { obj: GardenObject }) {
   const g = obj.geometry;

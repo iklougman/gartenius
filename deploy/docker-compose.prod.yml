@@ -62,7 +62,15 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-gartenius}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-gartenius}?sslmode=disable
       ADDR: ":8090"
-      JWT_SECRET: ${JWT_SECRET:?set in deploy/.env}
+      # Production auth: set FIREBASE_PROJECT_ID so the API verifies Google-signed
+      # Firebase ID tokens (RS256) — the browser never holds a signing secret.
+      # (A JWT_SECRET HS256 path exists for dev only; do NOT use it in prod, since
+      # the frontend would need the secret. The API refuses to boot if neither a
+      # Firebase project nor a strong secret is configured.)
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      # CORS + WebSocket origin allow-list (the public site only).
+      ALLOWED_ORIGINS: https://${DOMAIN}
     depends_on:
       db:
         condition: service_healthy

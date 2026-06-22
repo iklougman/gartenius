@@ -103,6 +103,30 @@ export function snap(
   return { point: toGrid(world, gridMm), kind: 'grid' };
 }
 
+/**
+ * True when `p` lies on (within `tolMm` of) a FENCE segment or the site
+ * boundary. Used to constrain gate placement: a gate may only sit on a fence
+ * line or the property boundary.
+ */
+export function onFenceOrBoundary(scene: SceneState, p: Point, tolMm: number): boolean {
+  const near = (a: Point, b: Point) => {
+    const c = closestOnSegment(p, a, b);
+    return Math.hypot(c.x - p.x, c.y - p.y) <= tolMm;
+  };
+  const ringEdges = (pts: Point[], closed: boolean) => {
+    const n = pts.length;
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      if (near(pts[i], pts[(i + 1) % n])) return true;
+    }
+    return false;
+  };
+  for (const id of scene.order) {
+    const g = scene.objects[id]?.geometry;
+    if (g?.kind === 'fence' && ringEdges(g.vertices, false)) return true;
+  }
+  return ringEdges(scene.site.boundary.ring, true);
+}
+
 export const GRID_STEP_MM = 250; // 25 cm
 
 /**

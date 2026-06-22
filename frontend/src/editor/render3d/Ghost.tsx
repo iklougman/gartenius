@@ -49,10 +49,19 @@ export function Ghost() {
     () => (hover ? [...(draft ?? []), hover] : []),
     [draft, hover],
   );
-  const polyGeo = useMemo(
-    () => (tool.kind === 'draw-polygon' && ring.length >= 3 ? extrudeRing(ring, meta?.height ?? 0.1) : null),
-    [tool.kind, ring, meta?.height],
-  );
+  // Rectangle preview: first corner (draft[0]) + current hover → axis-aligned box.
+  const rectRing = useMemo<Point[] | null>(() => {
+    if (tool.kind !== 'draw-rect' || !draft || draft.length < 1 || !hover) return null;
+    const a = draft[0];
+    const x0 = Math.min(a.x, hover.x), y0 = Math.min(a.y, hover.y);
+    const x1 = Math.max(a.x, hover.x), y1 = Math.max(a.y, hover.y);
+    return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] as Point[];
+  }, [tool.kind, draft, hover]);
+  const polyGeo = useMemo(() => {
+    if (tool.kind === 'draw-polygon' && ring.length >= 3) return extrudeRing(ring, meta?.height ?? 0.1);
+    if (rectRing) return extrudeRing(rectRing, meta?.height ?? 0.1);
+    return null;
+  }, [tool.kind, ring, rectRing, meta?.height]);
   useEffect(() => () => polyGeo?.dispose(), [polyGeo]);
 
   if (!hover || !meta) return null;
@@ -75,7 +84,7 @@ export function Ghost() {
         <boxGeometry args={[w, h, d]} />
       </mesh>
     );
-  } else if (tool.kind === 'draw-polygon') {
+  } else if (tool.kind === 'draw-polygon' || tool.kind === 'draw-rect') {
     body = polyGeo ? <mesh geometry={polyGeo} material={material} /> : <Dot at={[hx, 0.08, hz]} material={material} />;
   } else if (tool.kind === 'draw-line') {
     if (ring.length < 2) {

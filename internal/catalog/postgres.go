@@ -71,7 +71,7 @@ func (r *PgReader) Bundle(ctx context.Context, region string) (Bundle, error) {
 
 	// Material rules (price_rules) — implicit kind=material.
 	mrows, err := r.pool.Query(ctx,
-		`SELECT id, product_id, basis, rate_cents, region_code, season, valid_from, valid_to, priority
+		`SELECT id, product_id, basis, component, param_mm, rate_cents, region_code, season, valid_from, valid_to, priority
 		   FROM price_rules
 		  WHERE (region_code IS NULL OR region_code = $1)`, nz(region))
 	if err != nil {
@@ -82,8 +82,8 @@ func (r *PgReader) Bundle(ctx context.Context, region string) (Bundle, error) {
 		var rule pricing.Rule
 		rule.Kind = "material"
 		rule.Version = 1
-		if err := mrows.Scan(&rule.ID, &rule.ProductID, &rule.Basis, &rule.RateCents,
-			ptrStr(&rule.Region), ptrStr(&rule.Season), &rule.ValidFrom, &rule.ValidTo, &rule.Priority); err != nil {
+		if err := mrows.Scan(&rule.ID, &rule.ProductID, &rule.Basis, ptrStr(&rule.Component), &rule.ParamMm,
+			&rule.RateCents, ptrStr(&rule.Region), ptrStr(&rule.Season), &rule.ValidFrom, &rule.ValidTo, &rule.Priority); err != nil {
 			return Bundle{}, err
 		}
 		b.Rules = append(b.Rules, rule)
@@ -95,7 +95,7 @@ func (r *PgReader) Bundle(ctx context.Context, region string) (Bundle, error) {
 	// Labor rules — include global + regional. Contractor-specific rules are
 	// also sent; the client resolves them only when a contractor is assigned.
 	lrows, err := r.pool.Query(ctx,
-		`SELECT id, product_id, task, basis, rate_cents, region_code, contractor_id, season, valid_from, valid_to, priority
+		`SELECT id, product_id, task, basis, component, param_mm, rate_cents, region_code, contractor_id, season, valid_from, valid_to, priority
 		   FROM labor_rules
 		  WHERE (region_code IS NULL OR region_code = $1)`, nz(region))
 	if err != nil {
@@ -106,8 +106,8 @@ func (r *PgReader) Bundle(ctx context.Context, region string) (Bundle, error) {
 		var rule pricing.Rule
 		rule.Kind = "labor"
 		rule.Version = 1
-		if err := lrows.Scan(&rule.ID, &rule.ProductID, &rule.Task, &rule.Basis, &rule.RateCents,
-			ptrStr(&rule.Region), ptrStr(&rule.Contractor), ptrStr(&rule.Season),
+		if err := lrows.Scan(&rule.ID, &rule.ProductID, &rule.Task, &rule.Basis, ptrStr(&rule.Component), &rule.ParamMm,
+			&rule.RateCents, ptrStr(&rule.Region), ptrStr(&rule.Contractor), ptrStr(&rule.Season),
 			&rule.ValidFrom, &rule.ValidTo, &rule.Priority); err != nil {
 			return Bundle{}, err
 		}

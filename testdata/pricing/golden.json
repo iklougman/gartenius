@@ -6,21 +6,37 @@
     { "id": "l2", "kind": "labor", "task": "excavation", "productId": "porcelain-tile", "basis": "area", "rateCents": 1500, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
     { "id": "f-global", "kind": "material", "productId": "fence-panel", "basis": "perimeter", "rateCents": 6000, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
     { "id": "f-bayern", "kind": "material", "productId": "fence-panel", "basis": "perimeter", "rateCents": 6500, "region": "DE-BY", "validFrom": "2026-01-01", "priority": 0, "version": 2 },
-    { "id": "light", "kind": "material", "productId": "led-bollard", "basis": "unit", "rateCents": 12000, "validFrom": "2026-01-01", "priority": 0, "version": 1 }
+    { "id": "light", "kind": "material", "productId": "led-bollard", "basis": "unit", "rateCents": 12000, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
+
+    { "id": "pv-belag", "kind": "material", "component": "Belag", "productId": "paving-asm", "basis": "area", "rateCents": 4500, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
+    { "id": "pv-schotter", "kind": "material", "component": "Schotter-Tragschicht", "productId": "paving-asm", "basis": "layer_volume", "paramMm": 200, "rateCents": 4000, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
+    { "id": "pv-splitt", "kind": "material", "component": "Splitt-Bettung", "productId": "paving-asm", "basis": "layer_volume", "paramMm": 40, "rateCents": 6000, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
+
+    { "id": "fa-panel", "kind": "material", "component": "Zaunfelder", "productId": "fence-asm", "basis": "perimeter", "rateCents": 4500, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
+    { "id": "fa-post", "kind": "material", "component": "Pfosten", "productId": "fence-asm", "basis": "post_count", "paramMm": 2500, "rateCents": 2500, "validFrom": "2026-01-01", "priority": 0, "version": 1 },
+    { "id": "fa-found", "kind": "material", "component": "Fundament", "productId": "fence-asm", "basis": "post_count", "paramMm": 2500, "rateCents": 1500, "validFrom": "2026-01-01", "priority": 0, "version": 1 }
   ],
   "objects": [
     { "id": "terrace-1", "productId": "porcelain-tile", "measure": { "areaMilliM2": 40000, "perimeterMilliM": 0, "lengthMilliM": 0, "volumeMilliM3": 0, "count": 0 } },
     { "id": "fence-1", "productId": "fence-panel", "measure": { "areaMilliM2": 0, "perimeterMilliM": 0, "lengthMilliM": 22400, "volumeMilliM3": 0, "count": 0 } },
-    { "id": "light-1", "productId": "led-bollard", "measure": { "areaMilliM2": 0, "perimeterMilliM": 0, "lengthMilliM": 0, "volumeMilliM3": 0, "count": 1 } }
+    { "id": "light-1", "productId": "led-bollard", "measure": { "areaMilliM2": 0, "perimeterMilliM": 0, "lengthMilliM": 0, "volumeMilliM3": 0, "count": 1 } },
+    { "id": "paving-1", "productId": "paving-asm", "measure": { "areaMilliM2": 10000, "perimeterMilliM": 0, "lengthMilliM": 0, "volumeMilliM3": 0, "count": 0 } },
+    { "id": "fence-asm-1", "productId": "fence-asm", "measure": { "areaMilliM2": 0, "perimeterMilliM": 0, "lengthMilliM": 10000, "volumeMilliM3": 0, "count": 0 } }
   ],
   "expected": {
-    "totalCents": 677600,
+    "totalCents": 798000,
     "lines": [
       { "ruleId": "p1", "amountCents": 300000 },
       { "ruleId": "l1", "amountCents": 160000 },
       { "ruleId": "l2", "amountCents": 60000 },
       { "ruleId": "f-bayern", "amountCents": 145600 },
-      { "ruleId": "light", "amountCents": 12000 }
+      { "ruleId": "light", "amountCents": 12000 },
+      { "ruleId": "pv-belag", "amountCents": 45000 },
+      { "ruleId": "pv-schotter", "amountCents": 8000 },
+      { "ruleId": "pv-splitt", "amountCents": 2400 },
+      { "ruleId": "fa-panel", "amountCents": 45000 },
+      { "ruleId": "fa-post", "amountCents": 12500 },
+      { "ruleId": "fa-found", "amountCents": 7500 }
     ]
   }
 }

@@ -22,21 +22,28 @@ const (
 	BasisPerimeter Basis = "perimeter" // m
 	BasisVolume    Basis = "volume"    // m³ (area × depth)
 	BasisFixed     Basis = "fixed"     // flat price per object (structure blocks)
+	// Derived assembly bases: quantity is computed from another measured
+	// quantity plus the rule's ParamMm. They let one object expand into a
+	// bill-of-materials (e.g. paving → surface + gravel sub-base + bedding;
+	// fence → panels + posts + post foundations).
+	BasisLayerVolume Basis = "layer_volume" // m³ = area × (ParamMm layer thickness)
+	BasisPostCount   Basis = "post_count"   // pieces = ⌊length / ParamMm spacing⌋ + 1
 )
 
 // Measurement is the geometry engine's output for one object, in milli-units
 // so the engine stays integer-exact (37.5 m² -> 37500 milli-m²).
 type Measurement struct {
-	AreaMilliM2      int64 // 1000 * m²
-	PerimeterMilliM  int64 // 1000 * m
-	LengthMilliM     int64 // 1000 * m (paths/fences)
-	VolumeMilliM3    int64 // 1000 * m³
-	Count            int64 // 1 for point objects, else 0
+	AreaMilliM2     int64 // 1000 * m²
+	PerimeterMilliM int64 // 1000 * m
+	LengthMilliM    int64 // 1000 * m (paths/fences)
+	VolumeMilliM3   int64 // 1000 * m³
+	Count           int64 // 1 for point objects, else 0
 }
 
-// quantityFor returns the milli-quantity for a basis, and the display unit.
-func (m Measurement) quantityFor(b Basis) (qtyMilli int64, unit string) {
-	switch b {
+// quantityFor returns the milli-quantity for a rule's basis, and the display
+// unit. The derived bases (layer_volume, post_count) read ParamMm from the rule.
+func (m Measurement) quantityFor(r Rule) (qtyMilli int64, unit string) {
+	switch r.Basis {
 	case BasisArea:
 		return m.AreaMilliM2, "m2"
 	case BasisPerimeter:
@@ -51,6 +58,18 @@ func (m Measurement) quantityFor(b Basis) (qtyMilli int64, unit string) {
 		return m.Count * 1000, "each"
 	case BasisFixed:
 		return 1000, "block" // always exactly 1
+	case BasisLayerVolume:
+		// m³ = area(m²) × thickness(m); in milli-units:
+		// milliM3 = areaMilliM2 × ParamMm / 1000  (ParamMm = thickness in mm)
+		return mulDiv(m.AreaMilliM2, r.ParamMm, 1000), "m3"
+	case BasisPostCount:
+		// posts = ⌊length / spacing⌋ + 1; lengthMilliM and ParamMm(mm) share the
+		// ×1000 factor so the integer ratio is the metre ratio. Guard spacing>0.
+		if r.ParamMm <= 0 || m.LengthMilliM <= 0 {
+			return 0, "Stk"
+		}
+		count := m.LengthMilliM/r.ParamMm + 1
+		return count * 1000, "Stk"
 	}
 	return 0, ""
 }
@@ -96,10 +115,12 @@ type Object struct {
 // the catalog bundle serializes into the exact shape the browser engine reads.
 type Rule struct {
 	ID         string     `json:"id"`
-	Kind       string     `json:"kind"`           // "material" | "labor"
-	Task       string     `json:"task,omitempty"` // labor only: installation|excavation|prep
+	Kind       string     `json:"kind"`                // "material" | "labor"
+	Task       string     `json:"task,omitempty"`      // labor only: installation|excavation|prep
+	Component  string     `json:"component,omitempty"` // assembly part (e.g. tragschicht, pfosten); "" = single line
 	ProductID  string     `json:"productId"`
 	Basis      Basis      `json:"basis"`
+	ParamMm    int64      `json:"paramMm,omitempty"` // basis param: layer thickness / post spacing (mm)
 	RateCents  int64      `json:"rateCents"`
 	Region     string     `json:"region,omitempty"`     // "" = global default
 	Season     string     `json:"season,omitempty"`     // "" = any season
@@ -193,12 +214,16 @@ func resolve(rules []Rule, productID string, c Context) []Rule {
 			app = append(app, r)
 		}
 	}
-	// group key: kind|task|basis  (a product may have material area rule +
-	// labor installation rule + labor excavation rule simultaneously)
-	type key struct{ kind, task string; basis Basis }
+	// group key: kind|task|component|basis  (a product may have a material area
+	// rule + labor installation + labor excavation, AND several material
+	// assembly components such as surface + sub-base + bedding simultaneously)
+	type key struct {
+		kind, task, component string
+		basis                 Basis
+	}
 	best := map[key]Rule{}
 	for _, r := range app {
-		k := key{r.Kind, r.Task, r.Basis}
+		k := key{r.Kind, r.Task, r.Component, r.Basis}
 		cur, ok := best[k]
 		if !ok || moreSpecific(r, cur) {
 			best[k] = r
@@ -213,7 +238,10 @@ func resolve(rules []Rule, productID string, c Context) []Rule {
 		if out[i].Kind != out[j].Kind {
 			return out[i].Kind < out[j].Kind
 		}
-		return out[i].Task < out[j].Task
+		if out[i].Task != out[j].Task {
+			return out[i].Task < out[j].Task
+		}
+		return out[i].Component < out[j].Component
 	})
 	return out
 }
@@ -254,7 +282,7 @@ func Compute(objects []Object, rules []Rule, c Context, name ProductNamer) Estim
 		factor := attrFactorMilli(obj.Attributes)
 		winners := resolve(byProduct[obj.ProductID], obj.ProductID, c)
 		for _, r := range winners {
-			qty, unit := obj.Measure.quantityFor(r.Basis)
+			qty, unit := obj.Measure.quantityFor(r)
 			if qty == 0 {
 				continue
 			}
@@ -283,6 +311,9 @@ func describe(name ProductNamer, productID string, r Rule) string {
 	base := productID
 	if name != nil {
 		base = name(productID)
+	}
+	if r.Component != "" {
+		return base + " — " + r.Component
 	}
 	if r.Kind == "labor" {
 		return base + " — " + r.Task

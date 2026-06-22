@@ -65,6 +65,9 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-gartenius}?sslmode=disable
       ADDR: ":8090"
       JWT_SECRET: ${JWT_SECRET:-dev-insecure-secret-change-me}
+      # Local dev only: allow the HS256 dev secret. Production must instead set
+      # FIREBASE_PROJECT_ID (or a strong JWT_SECRET) and must NOT set this.
+      ALLOW_INSECURE_AUTH: "1"
     volumes:
       - .:/app
       - gomod:/go/pkg/mod

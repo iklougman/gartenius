@@ -202,15 +202,67 @@ function FenceMesh({ obj }: { obj: GardenObject }) {
   );
 }
 
-function HedgeMesh({ obj }: { obj: GardenObject }) {
-  const segs = useMemo(() => segments((obj.geometry as { vertices: Point[] }).vertices), [obj.geometry]);
+// A hedge runs like a fence but has a real width (path geometry) and a green
+// volume of the catalog height — drawn as an extruded ribbon. Falls back to the
+// catalog width for legacy fence-geometry hedges (seeded demos).
+function RibbonMesh({ obj, materialKey }: { obj: GardenObject; materialKey: string }) {
+  const meta = metaFor(obj.type);
+  const g = obj.geometry as { vertices: Point[]; width?: number };
+  const widthMm = g.width ?? meta.widthMm ?? 400;
+  const h = meta.height;
+  const geo = useMemo(() => {
+    const e = new THREE.ExtrudeGeometry(ribbonShape(g.vertices, widthMm / 2000), { depth: h, bevelEnabled: false });
+    e.rotateX(-Math.PI / 2);
+    return e;
+  }, [g.vertices, widthMm, h]);
+  return <mesh geometry={geo} material={mat(materialKey)} castShadow receiveShadow />;
+}
+
+const HedgeMesh = ({ obj }: { obj: GardenObject }) => <RibbonMesh obj={obj} materialKey="hedge" />;
+const StoneWallMesh = ({ obj }: { obj: GardenObject }) => (
+  <RibbonMesh obj={obj} materialKey={metaFor(obj.type).materialKey ?? 'stone'} />
+);
+
+// A gate: a post at each end + 1 (single) or 2 (double) swinging leaves spanning
+// the gap. Only ever a single 2-vertex span (catalog maxVertices: 2).
+function GateMesh({ obj }: { obj: GardenObject }) {
+  const meta = metaFor(obj.type);
+  const verts = (obj.geometry as { vertices: Point[] }).vertices;
+  const a = verts[0];
+  const b = verts[verts.length - 1];
+  const h = meta.height;
+  const leafH = h * 0.85;
+  const ax = worldX(a), az = worldZ(a), bx = worldX(b), bz = worldZ(b);
+  const len = Math.hypot(bx - ax, bz - az);
+  const angle = -Math.atan2(bz - az, bx - ax);
+  const isDouble = obj.type === 'gate_double';
+  const leaves: React.ReactElement[] = [];
+  if (isDouble) {
+    // half-leaves centred at the 25% and 75% points along the span
+    for (const t of [0.25, 0.75]) {
+      const cx = ax + (bx - ax) * t;
+      const cz = az + (bz - az) * t;
+      leaves.push(
+        <mesh key={`gl${t}`} position={[cx, leafH / 2, cz]} rotation={[0, angle, 0]} material={mat('fence')} castShadow>
+          <boxGeometry args={[Math.max(0.1, len / 2 - 0.06), leafH, 0.06]} />
+        </mesh>,
+      );
+    }
+  } else {
+    leaves.push(
+      <mesh key="gl" position={[(ax + bx) / 2, leafH / 2, (az + bz) / 2]} rotation={[0, angle, 0]} material={mat('fence')} castShadow>
+        <boxGeometry args={[Math.max(0.1, len - 0.12), leafH, 0.06]} />
+      </mesh>,
+    );
+  }
   return (
     <group>
-      {segs.map((s, i) => (
-        <mesh key={i} position={[s.mx, 0.5, s.mz]} rotation={[0, s.angle, 0]} material={mat('hedge')} castShadow receiveShadow>
-          <boxGeometry args={[s.len + 0.3, 1.0, 0.5]} />
+      {[a, b].map((p, i) => (
+        <mesh key={`gp${i}`} position={[worldX(p), h / 2, worldZ(p)]} material={mat('fence')} castShadow>
+          <boxGeometry args={[0.12, h, 0.12]} />
         </mesh>
       ))}
+      {leaves}
     </group>
   );
 }
@@ -403,8 +455,10 @@ export function GardenMesh({ obj, selected }: { obj: GardenObject; selected: boo
       {obj.category === 'structure' && obj.type !== 'pool' ? <StructureMesh obj={obj} /> : null}
       {obj.category === 'functional' && obj.type === 'path_tile' ? <PathMesh obj={obj} /> : null}
       {obj.category === 'functional' && obj.type === 'driveway_tile' ? <PathMesh obj={obj} /> : null}
-      {obj.category === 'functional' && (obj.type === 'fence_panel' || obj.type === 'gate_panel') ? <FenceMesh obj={obj} /> : null}
-      {obj.category === 'functional' && obj.type === 'hedge_block' ? <HedgeMesh obj={obj} /> : null}
+      {obj.category === 'functional' && (obj.type === 'fence_panel' || obj.type === 'fence_privacy') ? <FenceMesh obj={obj} /> : null}
+      {obj.category === 'functional' && (obj.type === 'gate_panel' || obj.type === 'gate_double') ? <GateMesh obj={obj} /> : null}
+      {obj.category === 'functional' && obj.type === 'stone_wall' ? <StoneWallMesh obj={obj} /> : null}
+      {obj.category === 'functional' && obj.type.startsWith('hedge_') ? <HedgeMesh obj={obj} /> : null}
       {obj.category === 'functional' && obj.type === 'raised_garden_bed' ? <RaisedBedMesh obj={obj} /> : null}
       {obj.category === 'marker' && obj.type === 'light_point' ? <LampMesh obj={obj} /> : null}
       {obj.category === 'marker' && obj.type !== 'light_point' ? <IconMarker obj={obj} /> : null}

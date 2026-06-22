@@ -18,7 +18,18 @@ import { Mm2, Mm } from '../editor/scene';
 
 // 'fixed' = a flat price per object (count-independent), for structure blocks
 // whose geometry is a footprint polygon (which has no vertex count).
-export type Basis = 'unit' | 'area' | 'perimeter' | 'volume' | 'fixed';
+// 'layer_volume' / 'post_count' are DERIVED assembly bases: quantity is computed
+// from another measured quantity plus the rule's paramMm, so one object expands
+// into a bill-of-materials (paving → surface + sub-base + bedding; fence →
+// panels + posts + foundations). MUST match internal/pricing/engine.go.
+export type Basis =
+  | 'unit'
+  | 'area'
+  | 'perimeter'
+  | 'volume'
+  | 'fixed'
+  | 'layer_volume'
+  | 'post_count';
 
 /** Quantities in milli-units so math stays integer-exact (37.5 -> 37500). */
 export interface Measurement {
@@ -62,8 +73,10 @@ export interface Rule {
   id: string;
   kind: 'material' | 'labor';
   task?: string; // labor only
+  component?: string; // assembly part (e.g. tragschicht, pfosten); undefined = single line
   productId: string;
   basis: Basis;
+  paramMm?: number; // basis param: layer thickness / post spacing (mm)
   rateCents: number;
   region?: string; // undefined = global default
   season?: string;
@@ -102,8 +115,8 @@ export interface Estimate {
 }
 
 // ── quantity selection (mirror of Measurement.quantityFor) ──────────────────
-function quantityFor(m: Measurement, b: Basis): { qtyMilli: number; unit: string } {
-  switch (b) {
+function quantityFor(m: Measurement, r: Rule): { qtyMilli: number; unit: string } {
+  switch (r.basis) {
     case 'area':
       return { qtyMilli: m.areaMilliM2, unit: 'm2' };
     case 'perimeter':
@@ -116,6 +129,16 @@ function quantityFor(m: Measurement, b: Basis): { qtyMilli: number; unit: string
       return { qtyMilli: m.count * 1000, unit: 'each' };
     case 'fixed':
       return { qtyMilli: 1000, unit: 'block' }; // always exactly 1
+    case 'layer_volume':
+      // milliM3 = areaMilliM2 × paramMm(thickness mm) / 1000
+      return { qtyMilli: mulDiv(m.areaMilliM2, r.paramMm ?? 0, 1000), unit: 'm3' };
+    case 'post_count': {
+      // posts = ⌊length / spacing⌋ + 1 (lengthMilliM and paramMm share ×1000)
+      const spacing = r.paramMm ?? 0;
+      if (spacing <= 0 || m.lengthMilliM <= 0) return { qtyMilli: 0, unit: 'Stk' };
+      const count = Math.trunc(m.lengthMilliM / spacing) + 1;
+      return { qtyMilli: count * 1000, unit: 'Stk' };
+    }
   }
 }
 
@@ -149,15 +172,15 @@ function resolve(rules: Rule[], productId: string, c: Context): Rule[] {
   const best = new Map<string, Rule>();
   for (const r of rules) {
     if (!applicable(r, productId, c)) continue;
-    const key = `${r.kind}|${r.task ?? ''}|${r.basis}`;
+    const key = `${r.kind}|${r.task ?? ''}|${r.component ?? ''}|${r.basis}`;
     const cur = best.get(key);
     if (!cur || moreSpecific(r, cur)) best.set(key, r);
   }
-  return [...best.values()].sort((a, b) =>
-    a.kind !== b.kind
-      ? a.kind.localeCompare(b.kind)
-      : (a.task ?? '').localeCompare(b.task ?? ''),
-  );
+  return [...best.values()].sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind.localeCompare(b.kind);
+    if ((a.task ?? '') !== (b.task ?? '')) return (a.task ?? '').localeCompare(b.task ?? '');
+    return (a.component ?? '').localeCompare(b.component ?? '');
+  });
 }
 
 // ── integer money: amount = rate * qtyMilli / 1000, half-up (mirror mulDiv) ─
@@ -190,7 +213,7 @@ export function compute(
     if (!obj.productId) continue;
     const factor = attrFactorMilli(obj.attributes);
     for (const r of resolve(byProduct.get(obj.productId) ?? [], obj.productId, ctx)) {
-      const { qtyMilli, unit } = quantityFor(obj.measure, r.basis);
+      const { qtyMilli, unit } = quantityFor(obj.measure, r);
       if (qtyMilli === 0) continue;
       const amount = mulDiv(mulDiv(r.rateCents, qtyMilli, 1000), factor, 1000);
       lines.push({
@@ -214,6 +237,7 @@ export function compute(
 
 function describe(productId: string, r: Rule, name?: ProductNamer): string {
   const base = name ? name(productId) : productId;
+  if (r.component) return `${base} — ${r.component}`;
   return r.kind === 'labor' ? `${base} — ${r.task}` : `${base} — material`;
 }
 

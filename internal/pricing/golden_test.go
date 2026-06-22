@@ -21,8 +21,10 @@ type goldenFile struct {
 		ID         string `json:"id"`
 		Kind       string `json:"kind"`
 		Task       string `json:"task"`
+		Component  string `json:"component"`
 		ProductID  string `json:"productId"`
 		Basis      Basis  `json:"basis"`
+		ParamMm    int64  `json:"paramMm"`
 		RateCents  int64  `json:"rateCents"`
 		Region     string `json:"region"`
 		Season     string `json:"season"`
@@ -75,8 +77,8 @@ func TestGoldenFixture(t *testing.T) {
 			validTo = &vt
 		}
 		rules[i] = Rule{
-			ID: r.ID, Kind: r.Kind, Task: r.Task, ProductID: r.ProductID,
-			Basis: r.Basis, RateCents: r.RateCents, Region: r.Region,
+			ID: r.ID, Kind: r.Kind, Task: r.Task, Component: r.Component, ProductID: r.ProductID,
+			Basis: r.Basis, ParamMm: r.ParamMm, RateCents: r.RateCents, Region: r.Region,
 			Season: r.Season, Contractor: r.Contractor,
 			ValidFrom: parse(r.ValidFrom), ValidTo: validTo,
 			Priority: r.Priority, Version: r.Version,

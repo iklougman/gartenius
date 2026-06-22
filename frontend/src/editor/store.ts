@@ -13,6 +13,7 @@ import {
 } from './scene';
 import { measureGeometry } from '@/geometry/measure';
 import { recomputeNetAreas } from '@/geometry/overlap';
+import { onFenceOrBoundary } from '@/geometry/snap';
 import { Command, History, applyCommand } from './commands';
 import {
   createObject,
@@ -316,7 +317,12 @@ export const useEditor = create<EditorState>((set, get) => ({
     get().fitToSite();
   },
 
-  setTool: (t) => set({ tool: t, draft: null, ghostDeg: 0 }),
+  setTool: (t) => {
+    set({ tool: t, draft: null, ghostDeg: 0 });
+    // Activating a drawing/placement tool clears any lingering selection, so the
+    // previously selected object's handles/labels disappear (it's deselected).
+    if (t.kind !== 'select' && t.kind !== 'pan' && get().scene.selection.length) get().select([]);
+  },
   rotateGhost: (deltaDeg) => set((st) => ({ ghostDeg: st.ghostDeg + deltaDeg })),
 
   dispatch: (cmd) => {
@@ -577,7 +583,18 @@ export const useEditor = create<EditorState>((set, get) => ({
 
   draftAddPoint: (p) => {
     const { tool, draft, scene } = get();
+    // Starting a fresh shape deselects whatever was selected (e.g. the object
+    // just drawn) — clicking elsewhere with a tool active clears the selection.
+    if ((!draft || draft.length === 0) && scene.selection.length) get().select([]);
     const cur = draft ?? [];
+    // Rectangle tool (paving/slabs): 1st click = a corner, 2nd click = the
+    // opposite corner → finalize an axis-aligned rectangle.
+    if (tool.kind === 'draw-rect') {
+      const next = [...cur, p];
+      set({ draft: next });
+      if (next.length >= 2) get().draftFinish();
+      return;
+    }
     // Auto-finish without a Finish button (Task 7): clicking the first point
     // closes the shape; clicking any existing committed vertex/endpoint merges
     // there and finishes (shared coordinates → weld-on-edit keeps them joined).
@@ -613,7 +630,14 @@ export const useEditor = create<EditorState>((set, get) => ({
     const meta = metaFor(tool.objectType);
     const layerId = defaultLayerId(scene);
     let geom: Geometry | null = null;
-    if (meta.geometryKind === 'polygon' && draft.length >= 3) {
+    if (tool.kind === 'draw-rect' && draft.length >= 2) {
+      const a = draft[0];
+      const b = draft[draft.length - 1];
+      if (a.x === b.x || a.y === b.y) return get().draftCancel(); // zero-area
+      const x0 = mm(Math.min(a.x, b.x)), y0 = mm(Math.min(a.y, b.y));
+      const x1 = mm(Math.max(a.x, b.x)), y1 = mm(Math.max(a.y, b.y));
+      geom = { kind: 'polygon', ring: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] };
+    } else if (meta.geometryKind === 'polygon' && draft.length >= 3) {
       geom = { kind: 'polygon', ring: draft };
     } else if (meta.geometryKind === 'path' && draft.length >= 2) {
       geom = { kind: 'path', vertices: draft, width: mm(meta.widthMm ?? 800) };
@@ -621,6 +645,17 @@ export const useEditor = create<EditorState>((set, get) => ({
       geom = { kind: 'fence', vertices: draft };
     }
     if (!geom) return get().draftCancel();
+    // A gate may only sit on a fence line or the property boundary (hard rule).
+    if (isGateType(tool.objectType) && geom.kind === 'fence') {
+      const vs = geom.vertices;
+      const ok =
+        onFenceOrBoundary(scene, vs[0], GATE_SNAP_TOL_MM) &&
+        onFenceOrBoundary(scene, vs[vs.length - 1], GATE_SNAP_TOL_MM);
+      if (!ok) {
+        set({ draft: null, error: 'Tor nur auf einem Zaun oder der Grundstücksgrenze platzierbar.' });
+        return;
+      }
+    }
     const obj = makeObject(tool.objectType, tool.productId, geom, layerId, scene.defaultAttributes, topZ(scene) + 1);
     get().dispatch(createObject(obj));
     get().select([obj.id]);
@@ -700,6 +735,11 @@ function topZ(scene: SceneState): number {
   for (const id of scene.order) z = Math.max(z, scene.objects[id]?.zIndex ?? 0);
   return z;
 }
+
+// Gates snap onto / are validated against a fence or the site boundary within
+// this radius (mm) — matches the editor snap tolerance.
+const GATE_SNAP_TOL_MM = 450;
+const isGateType = (t: GardenObjectType): boolean => t === 'gate_panel' || t === 'gate_double';
 
 // In-memory clipboard for copy/paste across the session (not persisted).
 let clipboard: GardenObject[] = [];

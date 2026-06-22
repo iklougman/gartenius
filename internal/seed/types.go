@@ -102,15 +102,18 @@ func defaultAttrs() Attributes {
 // typeCategory mirrors the frontend catalog (category per type).
 var typeCategory = map[string]string{
 	"grass": "ground", "soil": "ground", "gravel": "ground", "concrete": "ground",
-	"wood_decking": "ground", "water": "ground",
+	"wood_decking": "ground", "water": "ground", "paving": "ground", "stone_slabs": "ground",
 	"shed": "structure", "garden_house": "structure", "carport_single": "structure",
 	"carport_double": "structure", "outdoor_living": "structure", "grill_station": "structure",
 	"outdoor_kitchen": "structure", "dining_area": "structure", "pergola": "structure",
 	"storage_utility": "structure", "toolbox_area": "structure", "compost_area": "structure",
-	"pool":            "structure",
+	"pool":      "structure",
 	"path_tile": "functional", "driveway_tile": "functional", "fence_panel": "functional",
-	"gate_panel": "functional", "hedge_block": "functional", "raised_garden_bed": "functional",
-	"grass_low": "plant", "grass_high": "plant", "flower_bed": "plant", "shrub_area": "plant",
+	"fence_privacy": "functional", "stone_wall": "functional", "gate_panel": "functional",
+	"gate_double": "functional", "hedge_block": "functional", "hedge_thuja": "functional",
+	"hedge_buchs": "functional", "hedge_eibe": "functional", "hedge_kirschlorbeer": "functional",
+	"raised_garden_bed": "functional",
+	"grass_low":         "plant", "grass_high": "plant", "flower_bed": "plant", "shrub_area": "plant",
 	"wild_meadow": "plant",
 	"light_point": "marker", "grill_position": "marker", "car_position": "marker",
 	"air_pool": "decoration", "kids_slide": "decoration", "flower": "plant",
@@ -122,13 +125,13 @@ type Object struct {
 	Type       string         `json:"type"`
 	Attributes Attributes     `json:"attributes"`
 	LayerID    string         `json:"layerId"`
-	ProductID string         `json:"productId,omitempty"`
-	Geometry  Geometry       `json:"geometry"`
-	Rotation  int            `json:"rotation"`
-	Locked    bool           `json:"locked"`
-	ZIndex    int            `json:"zIndex"`
-	Profile   map[string]any `json:"profile"`
-	Measure   Measure        `json:"measure"`
+	ProductID  string         `json:"productId,omitempty"`
+	Geometry   Geometry       `json:"geometry"`
+	Rotation   int            `json:"rotation"`
+	Locked     bool           `json:"locked"`
+	ZIndex     int            `json:"zIndex"`
+	Profile    map[string]any `json:"profile"`
+	Measure    Measure        `json:"measure"`
 }
 
 type Layer struct {
@@ -149,16 +152,16 @@ type Site struct {
 }
 
 type SceneDoc struct {
-	ProjectID         string     `json:"projectId"`
-	Version           int64      `json:"version"`
-	Region            string     `json:"region"`
-	DefaultAttributes Attributes `json:"defaultAttributes"`
-	Site              Site             `json:"site"`
-	Layers    map[string]Layer `json:"layers"`
-	Groups    map[string]any   `json:"groups"`
-	Objects   map[string]Object `json:"objects"`
-	Order     []string         `json:"order"`
-	Selection []string         `json:"selection"`
+	ProjectID         string            `json:"projectId"`
+	Version           int64             `json:"version"`
+	Region            string            `json:"region"`
+	DefaultAttributes Attributes        `json:"defaultAttributes"`
+	Site              Site              `json:"site"`
+	Layers            map[string]Layer  `json:"layers"`
+	Groups            map[string]any    `json:"groups"`
+	Objects           map[string]Object `json:"objects"`
+	Order             []string          `json:"order"`
+	Selection         []string          `json:"selection"`
 }
 
 // Project bundles a garden scheme: relational fields + the full scene document.

@@ -56,8 +56,11 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Default (no OriginPatterns) enforces same-origin. In production the browser
+	// Origin is the public domain while the proxied request Host is internal, so
+	// we pin the allow-list's host patterns explicitly.
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		// Same-origin enforced by the browser; tighten OriginPatterns in prod.
+		OriginPatterns: originHostPatterns(allowedOrigins()),
 	})
 	if err != nil {
 		return // Accept already wrote the response

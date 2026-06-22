@@ -75,12 +75,16 @@ func TestSeededGardensPrice(t *testing.T) {
 	}
 	est := pricing.Compute(objs, rules, pricing.Context{Region: "DE-BY", At: valuation}, nil)
 
-	// concrete ground: 16 m² × 7500 c × 1.4 = 168,000 c
-	if got := lineAmount(est, find(t, mueller, "concrete").ID); got != 168000 {
-		t.Fatalf("concrete = %d, want 168000", got)
+	// concrete (Beton) is now an assembly: Belag + Schotter-Tragschicht. With the
+	// default 1.4 attribute factor and a 16 m² area:
+	//   Belag:    16 m² × 5000 c        × 1.4 = 112,000 c
+	//   Schotter: 16 m² × 0.15 m × 4000 c × 1.4 =  13,440 c  (2.4 m³)
+	//   total = 125,440 c
+	if got := objectTotal(est, find(t, mueller, "concrete").ID); got != 125440 {
+		t.Fatalf("concrete total = %d, want 125440", got)
 	}
-	// shed structure: fixed 180,000 c × 1.4 = 252,000 c
-	if got := lineAmount(est, find(t, mueller, "shed").ID); got != 252000 {
+	// shed structure: fixed 180,000 c × 1.4 = 252,000 c (single line)
+	if got := objectTotal(est, find(t, mueller, "shed").ID); got != 252000 {
 		t.Fatalf("shed = %d, want 252000", got)
 	}
 	if est.TotalCents <= 0 {
@@ -129,16 +133,29 @@ func TestInsertCoversAllTablesIdempotently(t *testing.T) {
 	if err := Insert(context.Background(), f); err != nil {
 		t.Fatal(err)
 	}
-	priced := 0
+	// Counts derive from the new structure: a shared material library plus,
+	// per type, either one assembly (N component rules, no own material) or one
+	// legacy single-rate material+price+rule.
+	legacyPriced, assemblyRules := 0, 0
 	for _, td := range typeDefs {
-		if td.rate > 0 {
-			priced++
+		if comps, ok := assemblies[td.typ]; ok {
+			assemblyRules += len(comps)
+		} else if td.rate > 0 {
+			legacyPriced++
 		}
 	}
+	products := 0
+	for _, td := range typeDefs {
+		if _, ok := assemblies[td.typ]; ok || td.rate > 0 {
+			products++
+		}
+	}
+	materials := len(materialLib) + legacyPriced // library + legacy per-type
+	priceRules := assemblyRules + legacyPriced
 	want := map[string]int{
-		"users": 5, "suppliers": 2, "materials": priced, "products": priced,
-		"catalog_versions": 1, "material_prices": priced, "contractors": 3,
-		"contractor_service_areas": 3, "price_rules": priced, "catalog_types": len(typeDefs),
+		"users": 5, "suppliers": 2, "materials": materials, "products": products,
+		"catalog_versions": 1, "material_prices": materials, "contractors": 3,
+		"contractor_service_areas": 3, "price_rules": priceRules, "catalog_types": len(typeDefs),
 		"projects": 3, "sites": 3, "layers": 9, "project_documents": 3,
 		"garden_objects": 51, "project_commands": 51, "project_snapshots": 3,
 	}
@@ -172,11 +189,20 @@ func find(t *testing.T, p Project, typ string) Object {
 	return Object{}
 }
 
-func lineAmount(est pricing.Estimate, objectID string) int64 {
+// objectTotal sums every line item belonging to one object — assembly objects
+// (floorings, fences) now emit several lines (surface + sub-base, panels + posts
+// + foundation, …).
+func objectTotal(est pricing.Estimate, objectID string) int64 {
+	var sum int64
+	found := false
 	for _, l := range est.Lines {
 		if l.ObjectID == objectID {
-			return l.AmountCents
+			sum += l.AmountCents
+			found = true
 		}
 	}
-	return -1
+	if !found {
+		return -1
+	}
+	return sum
 }

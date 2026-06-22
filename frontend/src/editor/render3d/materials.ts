@@ -60,6 +60,29 @@ const paver: Draw = (ctx, s) => {
   ctx.strokeRect(0, 0, s, s);
 };
 
+// Single pflaster cell, drawn to fill the canvas; tiled ~5×/m → 20×20 cm stones.
+// The dark base shows through as the mortar joint grid between repeated cells.
+const pavingCell: Draw = (ctx, s) => {
+  fill(ctx, s, '#6f685d'); // mortar joint (becomes the grid line when tiled)
+  const gap = s * 0.08;
+  ctx.fillStyle = '#a89a86'; // stone face
+  ctx.fillRect(gap, gap, s - 2 * gap, s - 2 * gap);
+  speckle(ctx, s, ['#9c8e7a', '#b4a892', '#8f8270'], 420, 1.2);
+  ctx.strokeStyle = '#bdb09c'; ctx.lineWidth = s * 0.02; // top/left bevel highlight
+  ctx.beginPath(); ctx.moveTo(gap, s - gap); ctx.lineTo(gap, gap); ctx.lineTo(s - gap, gap); ctx.stroke();
+};
+
+// Single terrace slab, lighter; tiled ~2.5×/m → 40×40 cm plates.
+const slabCell: Draw = (ctx, s) => {
+  fill(ctx, s, '#7c766c'); // joint
+  const gap = s * 0.05;
+  ctx.fillStyle = '#bdb7ad'; // plate face
+  ctx.fillRect(gap, gap, s - 2 * gap, s - 2 * gap);
+  speckle(ctx, s, ['#b2aca1', '#c8c2b8', '#a8a297'], 360, 1.3);
+  ctx.strokeStyle = '#d0cabf'; ctx.lineWidth = s * 0.015;
+  ctx.beginPath(); ctx.moveTo(gap, s - gap); ctx.lineTo(gap, gap); ctx.lineTo(s - gap, gap); ctx.stroke();
+};
+
 const grass: Draw = (ctx, s) => {
   fill(ctx, s, '#5e7544');
   for (let i = 0; i < 2200; i++) {
@@ -203,8 +226,8 @@ const glass: Draw = (ctx, s) => {
 export type MaterialPainter = Draw;
 
 export const PAINTERS: Record<string, MaterialPainter> = {
-  tile, paver, grass, hedge, soil, wood, concrete, flowerbed, shrub, meadow,
-  plaster, roof, brick, steel, slate, stone, glass,
+  tile, paver, paving: pavingCell, slab: slabCell, grass, hedge, soil, wood, concrete,
+  flowerbed, shrub, meadow, plaster, roof, brick, steel, slate, stone, glass,
 };
 
 /** Paint a material's pattern onto a 2D canvas context at size×size. */
@@ -235,6 +258,8 @@ function build(): Record<string, THREE.Material> {
     shrub: std(texture(shrub, 2), 1),
     meadow: std(texture(meadow, 3), 1),
     tile: std(texture(tile, 2), 0.55),
+    paving: std(texture(pavingCell, 5), 0.7), // 20×20 cm pflaster grid
+    slab: std(texture(slabCell, 2.5), 0.6), // 40×40 cm terrace plates
     // structures
     wall: std(texture(plaster, 1), 0.9),
     roof: std(texture(roof, 1), 0.8),
