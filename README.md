@@ -1,11 +1,48 @@
-# Gartenius (gartenius.de) — garden planner
+# Gartenius
 
-A 3D garden planner ("IKEA kitchen planner, for gardens"). Paint ground zones,
-drop structure blocks, draw functional zones — with exact measurements, live
-pricing, attribute-based cost, per-object DB persistence, and a server quote.
+**An IKEA-style kitchen planner, but for gardens.** Design a garden in 3D
+directly in the browser — paint ground zones, drop in structures, draw
+functional areas — and watch an itemized, material-accurate price update live
+as you build. [gartenius.de](https://gartenius.de)
 
-- **Backend:** Go + PostgreSQL (`internal/…`, `cmd/api`, `cmd/seed`)
-- **Frontend:** Next.js + React + three.js / React Three Fiber (`frontend/`)
+Every element carries real-world dimensions down to the centimetre, real
+material attributes (surface, quality, maintenance), and a real cost. The
+result is both a plan you can look at and a bill of materials you can act on.
+
+---
+
+## What it does
+
+- **3D planning canvas** — an orbit-able three.js scene where the garden takes
+  shape as you draw. Realistic materials over a flat, IKEA-planner aesthetic:
+  clear and legible, not a video game.
+- **Three kinds of element**
+  - **Ground zones** — lawn, paving, gravel, beds… painted as polygons.
+  - **Structures** — sheds, terraces, raised beds and other blocks you drop and
+    position.
+  - **Functional zones** — play, seating, utility areas drawn as regions.
+- **Exact measurements** — everything is editable to centimetre precision;
+  select an element and type its dimensions, or drag the ring to rotate.
+- **Live, attribute-based pricing** — pick material / quality / maintenance and
+  the cost recomputes instantly. Frontend and backend pricing stay in lockstep
+  (verified by tests), so the browser estimate always matches the server quote.
+- **Bill of materials & server quote** — a real quote endpoint turns the design
+  into an itemized cost breakdown.
+- **Per-object persistence** — each object is saved individually to Postgres, so
+  designs survive reloads and can be revisited.
+- **German-first UI** — full i18n, built for the German market.
+
+## Tech stack
+
+| Layer | Stack |
+|---|---|
+| **Frontend** | Next.js · React 19 · three.js / React Three Fiber · Zustand · polygon-clipping |
+| **Backend** | Go · PostgreSQL (pgx) · chi router · WebSocket |
+| **Infra** | Docker Compose, single published port, same-origin reverse proxy |
+
+Backend lives in `internal/…`, `cmd/api`, `cmd/seed`; frontend in `frontend/`.
+
+---
 
 ## Quick start (Docker — the only requirement)
 
