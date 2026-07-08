@@ -9,6 +9,8 @@ Every element carries real-world dimensions down to the centimetre, real
 material attributes (surface, quality, maintenance), and a real cost. The
 result is both a plan you can look at and a bill of materials you can act on.
 
+![Gartenius editor — a garden laid out in 3D with a material palette, live measurements, and an itemized price estimate](docs/hero.png)
+
 ---
 
 ## What it does
