@@ -1,5 +1,9 @@
 # Gartenius
 
+![version](https://img.shields.io/badge/version-0.0.1--alpha-orange) ![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)
+
+> ⚠️ **Very early alpha** — under active development; expect breaking changes.
+
 **An IKEA-style kitchen planner, but for gardens.** Design a garden in 3D
 directly in the browser — paint ground zones, drop in structures, draw
 functional areas — and watch an itemized, material-accurate price update live
@@ -174,3 +178,24 @@ cd frontend && npm run typecheck
 - **Production builds:** `cd frontend && npm run build`; `go build -tags pgx ./cmd/api`.
 - Auth is a dev-only HS256 flow. Production swaps in a real OIDC provider; the
   browser never holds the signing secret.
+
+## Versioning
+
+The current version lives in [`VERSION`](VERSION) and each release is tagged in
+git (`vMAJOR.MINOR.PATCH`). Notable changes are recorded in
+[`CHANGELOG.md`](CHANGELOG.md). The project is in **very early alpha**
+(`0.0.1-alpha`) and does not yet promise a stable API or data format.
+
+```bash
+git tag                 # list released versions
+cat VERSION             # current version
+```
+
+## License
+
+Licensed under the **[PolyForm Noncommercial License 1.0.0](LICENSE.md)**.
+
+You may use, study, modify, and share Gartenius freely for any **noncommercial**
+purpose. **Commercial use is not permitted** under this license — all commercial
+rights are reserved by the copyright holder (© 2026 Igor Klugmann). For a
+commercial license, contact the author.
